@@ -1,0 +1,23 @@
+
+#mswr-modal {
+    display: none;
+    box-sizing: border-box;  /* Include padding and border in width calculation */
+    position: fixed;
+    z-index: 1000;
+    background: white;
+    box-shadow: 0px 4px 10px rgba(0, 0, 0, 0.3);
+    padding: 20px;
+    border-radius: 8px;
+    overflow: auto;
+}
+
+#mswr-modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 999;
+}
