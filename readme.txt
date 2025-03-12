@@ -2,7 +2,7 @@
 Contributors: jerrystewart99
 Tags: stripe, membership, credit card, payment, donation
 Tested up to: 6.7
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -57,7 +57,7 @@ See also the [Stripe Consumer Terms of Service](https://stripe.com/legal/consume
 
 You can initiate a Stripe payment with any of these 3 methods:
 
-1. By using any clickable element of your choice (eg. a <button> or <a>) 
+1. By using any clickable element of your choice (eg. a <button\> or <a\>) 
 2. By using a shortcode-generated button provided by this plugin.
 3. By using an action hook. 
 
@@ -65,7 +65,7 @@ You can initiate a Stripe payment with any of these 3 methods:
 = Method 1: Use a custom button =
 
 Suitable for Gutenberg or the page builder of your choice (eg. A Divi Button).
-Simply add the following css class to your element so that it can initaite a Stripe transaction.
+Simply add the following css class to your element so that it can initiate a Stripe transaction.
 
 `class="mswr-stripe-payment"`
 
@@ -128,6 +128,7 @@ Example:
 
 `do_action( 'mswr_initiate_stripe_payment', [ 'amount' => '12345' ] ); // add other arguments as required`
 
+----
 
 `2. mswr_pre_stripe_checkout`
 
@@ -139,6 +140,7 @@ Example:
 
 `add_filter( 'mswr_pre_stripe_checkout', 'function_to_add_your_stripe_arguments' );`
 
+----
 
 `3. mswr_{\$type}`
 
@@ -152,6 +154,7 @@ If you set up Stripe to send webhook notifications for `payment_intent.succeeded
 
 `add_action( "mswr_payment_intent_succeeded", 'your_webhook_handler' );`
 
+----
 
 `4. mswr_shortcode_html`
 
@@ -204,11 +207,14 @@ Simply deactivate and delete the plugin. It will clean up nicely and leave no tr
 
 == Changelog ==
 
-= 1.0 =
-Inital Release
+= 1.1.1 =
+small fix to readme.txt
 
 = 1.1.0 =
 add transactions log and system log pages to dashboard
+
+= 1.0 =
+Inital Release
 
 == Upgrade Notice ==
 .
