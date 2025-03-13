@@ -2,7 +2,7 @@
 Contributors: jerrystewart99
 Tags: stripe, membership, credit card, payment, donation
 Tested up to: 6.7
-Stable tag: 1.1.1
+Stable tag: 1.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -206,6 +206,9 @@ Simply deactivate and delete the plugin. It will clean up nicely and leave no tr
 4. Transaction Log Admin Page
 
 == Changelog ==
+
+= 1.1.2 =
+bugfix: mswr_initiate_stripe_payment is now a filter not an action in order to return the checkout URL
 
 = 1.1.1 =
 small fix to readme.txt

@@ -127,6 +127,13 @@ class MSWR_Plugin {
 			'publicKey' => MSWR_Settings::get_stripe_public_key(),
 		] );
 		
+		wp_enqueue_style(
+			'mswr-style', 
+			plugin_dir_url( __FILE__ ) . 'css/mswr-style.css', 
+			array(), 
+			mswr_get_file_ver( plugin_dir_path( __FILE__ ) . 'css/mswr-style.css' ), 	// cache busting
+		);
+		
 	}		
 	
 	
@@ -154,8 +161,8 @@ class MSWR_Plugin {
     if ( $classes )
     	$args[ 'css_classes' ] = rest_sanitize_array( $classes );
     	
-    $via_api = false;
-    return $this->initiate_stripe_payment( $args, $via_api );
+    $via_rest = true;
+    return $this->initiate_stripe_payment( $args, $via_rest );
   }
   
   /*
@@ -173,9 +180,12 @@ class MSWR_Plugin {
 		$request_count = MSWR_Database::get_Transaction_Rate_Count( $customer_ip );
 
 		// a null value is a db error. so always return a 'fail'
-		if ( is_null( $request_count ) || $request_count >= $rate_limit )
+		if ( is_null( $request_count ) || $request_count >= $rate_limit ) {
+			
+			MSWR_Database::log_event( 'Rate Limit', "IP {$customer_ip} has been blocked by MSWR because it has exceeded the specified rate limit requests per hour: {$request_count} >= {$rate_limit}" );
 			return false;
-		
+		}
+
 		return true;
   }
   
@@ -222,11 +232,16 @@ class MSWR_Plugin {
 			'user_meta'							( '' ) ** OPTIONAL
 	 *
 	 * @return 
-	 *		if $via_api, returns a redirect url or, if error, throws an Exception
-	 *		else returns a WP_REST_Response object or, if error, WP_Error object
+	 *		if $via_rest, returns a WP_REST_Response object or, if error, WP_Error object
+	 *		if NOT $via_rest, returns a redirect url or, if error, WP_Error object
 	 */
-	public function initiate_stripe_payment( $args = array(), $via_api = true ) {
+	public function initiate_stripe_payment( $args = array(), $via_rest = false ) {
 		
+		if ( !is_array( $args ) )
+			return;
+			
+//    error_log( 'initial args = ' . print_r( $args, true ) );
+
 		if ( !$this->check_rate_limit() ) {
 			
 			//TODO send email to admin
@@ -235,9 +250,17 @@ class MSWR_Plugin {
 			$http_code = 429; // too many requests
 			$customer_ip = self::get_client_ip();
 
-			MSWR_Database::log_event( 'Rate Limit', "IP {$customer_ip} has been blocked by MSWR because it has exceeded the specified rate limit requests per hour: >= {$rate_limit}" );
-	
-			if ( $via_api ) {
+//			if ( $via_rest ) {
+				// will cause our js caller to issue a notification to the user via a js popup
+				return new \WP_Error( 
+    			sprintf(
+        		'Error (%s): %s', 
+    		    esc_html( $http_code ), 
+        		esc_html( $error_message ) 
+    			),
+    		[ 'status' => esc_html( $http_code ) ] );			
+/*			}
+			else {
 				// leave this up to the caller to handle
 				throw new \Exception(
     			sprintf(
@@ -247,21 +270,14 @@ class MSWR_Plugin {
     			),
     		esc_html( $http_code ) );			
 			}
-			else {
-				// will cause our js caller to issue a notification to the user via a js popup
-				return new \WP_Error( 
-    			sprintf(
-        		'Error (%s): %s', 
-    		    esc_html( $http_code ), 
-        		esc_html( $error_message ) 
-    			),
-    		[ 'status' => esc_html( $http_code ) ] );			
-			}
+*/
 		}
 	
 //			MSWR_Database::log_event( 'Initiate Stripe. args', $args  );
 		
 		$sanitized_args = $this->sanitize_stripe_args( $args );
+
+//    error_log( 'sanitised args = ' . print_r( $sanitized_args, true ) );
 
 		// use user-provided email unless set to 'none'
 		// if no email provided, use logged-in user email (if user logged in)
@@ -287,6 +303,8 @@ class MSWR_Plugin {
 		// overwrite defaults as required
 		$merged_args = array_merge( $default_args, $sanitized_args );
     
+//    error_log( 'merged args = ' . print_r( $merged_args, true ) );
+
     /*
      * Filter the parameters sent to the Stripe Checkout
      *
@@ -316,13 +334,19 @@ class MSWR_Plugin {
 			MSWR_Database::log_event( "Stripe not initiated", "apply_filters( 'mswr_pre_stripe_checkout' ) returned no values"  );
 			return new \WP_Error( 'stripe_error', 'Unable to create session: ' . 'No Stripe parameters', ['status' => 500] );
     }
+
+//    error_log( 'filtered args = ' . print_r( $filtered_args, true ) );
     
     // re-sanitize after filter
 		$sanitized_args = $this->sanitize_stripe_args( $filter_args );
 
+//    error_log( 'sanitised args = ' . print_r( $sanitized_args, true ) );
+
 		// use parameters as filtered, except that if the filter has removed them entirely, reinstate them with default required values.
     $args = array_merge( $args, $sanitized_args );
-
+    
+//    error_log( 'final Stripe args = ' . print_r( $args, true ) );
+    
 		try {
 			
 	    if ( !isset( $args[ 'amount' ] ) )	
@@ -408,18 +432,24 @@ class MSWR_Plugin {
 
 			MSWR_Database::insert_transaction( $transaction_args );		
 			
-			if ( $via_api ) {
+			if ( $via_rest ) {
+				// pass the response back to js which will do the redirect
+				return rest_ensure_response( [ 'sessionId' => $session->id ] );
+			}
+			else {
+	
 				// let caller do a redirect to the Stripe Checkout
 				return $session->url;
-			}
-			else {			
-				// otherwise, pass the response back to js which will do the redirect
-				return rest_ensure_response( [ 'sessionId' => $session->id ] );
 			}
     } catch ( \Exception $e ) {
 
 			MSWR_Database::log_event( 'Stripe Error', $e->getMessage(), ( isset( $session ) ? $session->id : null ) );
-			return new \WP_Error( 'stripe_error', 'Unable to create session: ' . $e->getMessage(), [ 'status' => 500 ] );
+
+//			if ( $via_api )
+//				throw $e;
+//			else {
+				return new \WP_Error( 'Stripe_error', 'Unable to create session: ' . $e->getMessage(), [ 'status' => 500 ] );
+//			}
     }
 	}
 
@@ -701,7 +731,7 @@ class MSWR_Plugin {
 
 			'currency' => function( $value ) {
 				// Restrict to 3-letter lowercase ISO currency codes.
-				$sanitized = preg_match( '/^[a-z]{3}$/', $value ) ? strtolower( $value ) : '';
+				$sanitized = preg_match( '/^[a-zA-Z]{3}$/', $value ) ? strtolower( $value ) : '';
 				return $sanitized;
 			},
 
