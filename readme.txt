@@ -2,7 +2,7 @@
 Contributors: jerrystewart99
 Tags: stripe, membership, credit card, payment, donation
 Tested up to: 6.7
-Stable tag: 1.1.2
+Stable tag: 1.1.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -26,6 +26,8 @@ Please visit the full [Plugin Documentation](https://plugins.webworkz.nz) page.
 * Can automatically add a surcharge to cover the Stripe transaction fee.
 
 * Will work with either logged in users (eg. a membership site) or not logged in users (eg. a donation)
+
+* Includes a shortcode Donate Form with amount entry.
 
 * Transactions history in the Dashboard for tracking and cross-referencing transactions with Stripe
 
@@ -204,8 +206,13 @@ Simply deactivate and delete the plugin. It will clean up nicely and leave no tr
 2. Example of a Button to invoke Minimal Stripe Wrapper
 3. Example of the Stripe Checkout page
 4. Transaction Log Admin Page
+5. Donate Form
 
 == Changelog ==
+
+= 1.1.3 =
+added Donate Form shortcode
+bugfix on rate limiter
 
 = 1.1.2 =
 bugfix: mswr_initiate_stripe_payment is now a filter not an action in order to return the checkout URL

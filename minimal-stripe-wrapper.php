@@ -2,7 +2,7 @@
 /**
  * Plugin Name: 			Minimal Stripe Wrapper
  * Description: 			A lightweight plugin for Stripe single payments.
- * Version: 					1.1.2
+ * Version: 					1.1.3
  * Requires at least:	6.2
  * Requires PHP:			7.0
  * Author: 						Jerry Stewart
@@ -47,6 +47,7 @@ if ( file_exists( __DIR__ . '/vendor/autoload.php' ) ) {
 
 use Webworkz\MSWR\MSWR_Plugin;
 use Webworkz\MSWR\MSWR_Shortcode_Button;
+use Webworkz\MSWR\MSWR_Donate_Form;
 use Webworkz\MSWR\Admin\MSWR_Settings;
 use Webworkz\MSWR\MSWR_Database;
 
@@ -60,6 +61,9 @@ add_action( 'init', function() {
 	// always create instances on startup
 	$plugin = new MSWR_Plugin();
 	new MSWR_Settings();
+	// ensure object is created .. so form handler is registered
+	new MSWR_Donate_Form();
+	
 /*	
 	// add a listener so Stripe can be initated by do_action( 'mswr_initiate_stripe_payment' .. etc
 	add_action( 'mswr_initiate_stripe_payment', function( $args ) use ( $plugin ) {
@@ -104,13 +108,24 @@ add_action( 'init', function() {
 
 
 /*
- * Add Stripe payments shortcode button
-*/
+ * Add Stripe payments button shortcode
+ */
 function mswr_stripe_payment_button_shortcode( $atts ) {
 
 	return (new MSWR_Shortcode_Button())->html( $atts );
 }
 add_shortcode( 'mswr_stripe_button', 'mswr_stripe_payment_button_shortcode' );
+
+
+/*
+ * Add Donate form shortcode
+ */
+function mswr_donate_form_shortcode( $atts ) {
+
+	return (new MSWR_Donate_Form())->html( $atts );
+}
+add_shortcode( 'mswr_donate_form', 'mswr_donate_form_shortcode' );
+
 
 /*
  * Add a cron event to delete old logs

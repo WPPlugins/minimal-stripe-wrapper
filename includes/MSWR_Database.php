@@ -194,14 +194,23 @@ class MSWR_Database {
 	
 	/*
 	 * Get the number of tx for this userIP over the last hour
+	 * exclude 'unknown', 'localhost' and NULL values
 	 */
 	public static function get_Transaction_Rate_Count( $customer_ip ) {
 		global $wpdb;
 		
 		$table_name = $wpdb->prefix . MSWR_TRANSACTIONS_TABLE;
 		
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare		
-		return $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table_name WHERE customer_ip = %s AND created_at >= NOW() - INTERVAL 1 HOUR", 	$customer_ip ) );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		return $wpdb->get_var( $wpdb->prepare( 
+			"SELECT COUNT(*) FROM $table_name 
+			WHERE customer_ip IS NOT NULL 
+			AND LOWER(customer_ip) NOT IN ('unknown', 'localhost') 
+			AND customer_ip = %s 
+			AND created_at >= NOW() - INTERVAL 1 HOUR", 
+			$customer_ip 
+		) );
+		// phpcs:enable
 	}
 	
 

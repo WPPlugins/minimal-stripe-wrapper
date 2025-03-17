@@ -139,7 +139,7 @@ class MSWR_Plugin {
 	
 
 	/*
-	 * initiated by REST callback - starts a Stripe Checkout session
+	 * initiated from js via a REST callback - starts a Stripe Checkout session
 	 */
 	public function create_stripe_checkout_session( \WP_REST_Request $request ) {
 
@@ -437,9 +437,13 @@ class MSWR_Plugin {
 				return rest_ensure_response( [ 'sessionId' => $session->id ] );
 			}
 			else {
+				
+				// redirect to Stripe from within this plugin
+				wp_redirect( $session->url );
+				exit;
 	
 				// let caller do a redirect to the Stripe Checkout
-				return $session->url;
+//				return $session->url;
 			}
     } catch ( \Exception $e ) {
 
