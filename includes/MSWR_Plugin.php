@@ -195,22 +195,32 @@ class MSWR_Plugin {
 		
 		if ( isset( $_SERVER[ 'REMOTE_ADDR' ] ) && in_array( $_SERVER[ 'REMOTE_ADDR' ], [ '127.0.0.1', '::1' ] ) ) {
 			return 'localhost';
+		}
 
-		$ip_keys = [ 'HTTP_CLIENT_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR' ];
+    // Prioritized list of headers that may contain the client's real IP
+    $ip_sources = [
+        'HTTP_CF_CONNECTING_IP',  // Cloudflare-specific, checked only if present
+        'HTTP_X_FORWARDED_FOR',   // Standard proxy header (can be spoofed)
+        'HTTP_CLIENT_IP',         // Less common but still used
+        'HTTP_X_REAL_IP',         // Some proxies set this
+        'REMOTE_ADDR'             // Fallback, but may be a proxy's IP
+    ];
+
+		foreach ( $ip_sources as $key ) {
 			
-			foreach ( $ip_keys as $key ) {
+			// Note: empty() also checks for existence
+			if ( !empty( $_SERVER[ $key ] ) ) {
 				
-				if ( !empty( $_SERVER[ $key ] ) ) {
-					$ip_list = explode( ',', sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) ) );
-					foreach ( $ip_list as $ip ) {
-						$ip = trim( $ip );
-						}
-						if ( filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
-							return $ip; // Return the first valid public IP found
-						}
+				$ip_list = explode( ',', sanitize_text_field( wp_unslash( $_SERVER[ $key ] ) ) );
+				foreach ( $ip_list as $ip ) {
+
+					$ip = trim( $ip );
+					if ( filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+						return $ip; // Return the first valid public IP found
 					}
 				}
 			}
+		}
 
 		return 'unknown';
 	} 
@@ -418,13 +428,18 @@ class MSWR_Plugin {
 			'customer_ip' 			=> [ 'type' => 'text', 'required' => false ], // if not provided, will be added
 		];
 */			
+
+			// add '(test)' to the gateway id. this will appear in the transactions table to identify test transactions
+			$gateway = 'stripe';
+			if ( !MSWR_Settings::is_gateway_live() )
+				$gateway .= ' (test)';
 			
 			$transaction_args = [ 
 				'session_id' 			=> $session->id,
 				'amount' 					=> number_format( $session->amount_total / 100, 2 ),
 				'surcharge'				=> number_format( $surcharge / 100, 2 ),
 				'currency'				=> $session->currency,
-				'gateway'					=> 'stripe',
+				'gateway'					=> $gateway,
 				'customer_email'	=> $session->customer_email,
 				'user_meta'				=> ( isset( $args[ 'user_meta' ] ) ? $args[ 'user_meta' ] : null ),
 				'customer_ip'			=> self::get_client_ip(),
@@ -438,12 +453,9 @@ class MSWR_Plugin {
 			}
 			else {
 				
-				// redirect to Stripe from within this plugin
+				// redirect to Stripe now
 				wp_redirect( $session->url );
 				exit;
-	
-				// let caller do a redirect to the Stripe Checkout
-//				return $session->url;
 			}
     } catch ( \Exception $e ) {
 

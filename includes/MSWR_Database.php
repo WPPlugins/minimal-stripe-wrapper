@@ -458,10 +458,10 @@ class MSWR_Database {
 		$query = sprintf(
 			"SELECT * FROM `%s` %s %s %s %s",
 			$table_name,
-			$where_spec['sql'],
-			isset( $args['orderby'] ) ? 'ORDER BY ' . $args['orderby'] : '',
-			isset( $args['limit'] ) ? 'LIMIT ' . $args['limit'] : '',
-			isset( $args['offset'] ) ? 'OFFSET ' . $args['offset'] : ''
+			$where_spec[ 'sql' ],
+			isset( $args[ 'orderby' ] ) ? 'ORDER BY ' . $args['orderby'] : '',
+			isset( $args[ 'limit' ] ) ? 'LIMIT ' . $args['limit'] : '',
+			isset( $args[ 'offset' ] ) ? 'OFFSET ' . $args['offset'] : ''
 		);
 
 //		error_log( 'query = ' . $query . ' where = ' . print_r( $where_spec, true ) );

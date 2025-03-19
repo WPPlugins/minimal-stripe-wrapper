@@ -82,7 +82,96 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 
 				return $settings;
 			}, 10, 2 );
-			
+	
+			// handle the download-csv action
+			add_action( 'admin_init', function () {
+
+				if ( isset( $_GET[ 'action' ] ) && sanitize_text_field( wp_unslash( $_GET['action'] ) ) === 'download_csv' ) {
+
+					if ( !isset( $_GET[ '_wpnonce' ] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET[ '_wpnonce' ] ) ), 'download_csv' ) ) {
+						wp_die( 'Security check failed' );
+					}
+
+					$filename = 'mswr_transactions_' . gmdate( 'Ymd-His' ) . '.csv';
+
+					// Initialize the filesystem
+					global $wp_filesystem;
+					if ( empty( $wp_filesystem ) ) {
+						require_once( ABSPATH . 'wp-admin/includes/file.php' );
+						WP_Filesystem();
+					}
+
+					// Define your headers
+					header( 'Content-Type: text/csv; charset=UTF-8' );
+					header( 'Content-Disposition: attachment; filename="' . esc_attr( $filename ) . '"' );
+
+					// Create a temporary file for output - WP best practice
+					$temp_file = wp_tempnam( $filename );
+					if ( false === $temp_file ) {
+						wp_die( 'Failed to create temporary file for CSV download' );
+					}
+
+					// Prepare CSV content
+					$columns = array_keys( array_diff_key( $this->get_columns(), ['cb' => ''] ) );
+					$csv_content = '';
+
+					// Output CSV column headers
+					$csv_content .= implode( ',', $columns ) . "\n";
+
+					// Fetch data from your table
+					$query_args = [ 'orderby' => 'created_at DESC' ];
+					$rows = MSWR_Database::get_transactions( $query_args );
+
+					// Output CSV rows
+					foreach ( $rows as $row ) {
+
+						// Re-order the columns to match the admin table (not the database)
+						$line = [];
+						foreach ( $columns as $column ) {
+							$line[] = isset( $row[ $column ] ) ? $row[ $column ] : '';
+						}
+
+						$csv_content .= implode( ',', $line ) . "\n";
+					}
+
+					// Write content to the temporary file using WP_Filesystem
+					$wp_filesystem->put_contents( $temp_file, $csv_content, FS_CHMOD_FILE );
+
+					// Read the content and output it
+					$file_contents = $wp_filesystem->get_contents( $temp_file );
+					echo esc_html( $file_contents );		// escape the contents to satisfy phpcs.. not strictly necessary here!
+
+					// Delete the temporary file
+					$wp_filesystem->delete( $temp_file );
+
+					exit;
+				}
+			});
+		}
+
+		/*
+		 * Add the CSV download button
+		 */		
+		public function extra_tablenav( $which ) {
+			if ( $which === 'top' ) {
+
+				// we are not processing a form or modifying any data.. ignore the warning
+				// phpcs:disable WordPress.Security.NonceVerification.Recommended
+				
+				// it should always be set, but lets keep phpcs happy
+				if ( !isset( $_REQUEST[ 'page' ] ) )
+					return;
+					
+				$download_url = add_query_arg( [
+					'page'      => isset( $_REQUEST[ 'page' ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ 'page' ] ) ) : '',
+					'action'    => 'download_csv',
+					'_wpnonce'  => wp_create_nonce( 'download_csv' )
+				], admin_url( 'admin.php' ) );
+
+				// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+				echo '<a href="' . esc_url( $download_url ) . '" class="button">Download CSV</a>';
+			}
 		}
 
 		/* override to remove the class 'fixed' from the table to allow columns to size themselves automatically */		

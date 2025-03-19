@@ -2,7 +2,7 @@
 Contributors: jerrystewart99
 Tags: stripe, membership, credit card, payment, donation
 Tested up to: 6.7
-Stable tag: 1.1.3
+Stable tag: 1.1.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -209,6 +209,10 @@ Simply deactivate and delete the plugin. It will clean up nicely and leave no tr
 5. Donate Form
 
 == Changelog ==
+
+= 1.1.4 =
+added transactions csv download
+bugfix identifying client IP
 
 = 1.1.3 =
 added Donate Form shortcode

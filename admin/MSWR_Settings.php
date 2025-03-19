@@ -62,33 +62,27 @@ class MSWR_Settings {
 					echo '</div>';
 				}
 			}
+			
+			// Issue a warning if the required Stripe API keys are missing
+			// test the API keys for the current live/test setting. ie. if you are using test mode, there is no need to enter 'live' keys'
+			if ( empty( self::get_stripe_public_key() ) || empty( self::get_stripe_public_key() ) || empty( self::get_stripe_webhook_secret_key() ) ) {
+				
+				echo '<div class="notice notice-error is-dismissible">';
+				echo '<p><strong>Error:</strong> Stripe payments are disabled because the Minimal Stripe Wrapper Stripe API keys are not set.</p>';
+				echo '</div>';
+			}
+			
+			// test that redirect URLs are not empty
+//			if ( empty( self::get_stripe_success_url() ) || empty( self::get_stripe_cancelled_url() ) ) {
+				
+//				echo '<div class="notice notice-warning is-dismissible">';
+//				echo '<p><strong>Warning:</strong>Stripe redirect URLs are not set up.</p>';
+//				echo '</div>';
+//			}
+			
 		});
 	}
 	
-	/* AI generated - not working
-	function enqueue_stripe_payment_block_assets() {
-
-		// Ensure we load the block editor JS only in the editor context
-		if ( is_admin() ) {
-			wp_enqueue_script(
-				'mswr-stripe_payment-editor-block', // Handle for the script
-				plugin_dir_url( __FILE__ ) . 'js/mswr-blocks.js', // Path to the JS file
-				array( 'wp-blocks', 'wp-element', 'wp-components', 'wp-editor' ), // Dependencies for Gutenberg blocks
-				mswr_get_file_ver( plugin_dir_path( __FILE__ ) . 'js/mswr-blocks.js' ), 	// cache busting
-				true, // Load script in footer
-        array( 'type' => 'module' ) // Specify that this is a module
-			);
-
-			// Optionally, load styles for the block in the editor
-			wp_enqueue_style(
-				'mswr-stripe-payment-block-editor-styles', 
-				plugin_dir_url( __FILE__ ) . 'css/mswr-block-editor-styles.css', 
-				array( 'wp-edit-blocks' ), 
-				mswr_get_file_ver( plugin_dir_path( __FILE__ ) . 'css/mswr-block-editor-styles.css' ), 	// cache busting
-			);
-		}
-	}
-*/
 	public function admin_enqueue_scripts() {
 		
 		// some style for the Log Table tooltip
@@ -236,15 +230,15 @@ class MSWR_Settings {
 					<table class="form-table">
 						<tr>
 							<th scope="row"><label for="stripe_live_public_key">Public Key*</label></th>
-							<td><input type="text" id="stripe_live_public_key" name="stripe_live_public_key" value="<?php echo esc_attr( self::get_stripe_public_key( false ) ); ?>" size="120 required" /></td>
+							<td><input type="text" id="stripe_live_public_key" name="stripe_live_public_key" value="<?php echo esc_attr( self::get_stripe_public_key( false ) ); ?>" size="120" /></td>
 						</tr>
 						<tr>
 							<th scope="row"><label for="stripe_live_secret_key">Secret Key*</label></th>
-							<td><input type="text" id="stripe_live_secret_key" name="stripe_live_secret_key" value="<?php echo esc_attr( $this->mask_secret_key( self::get_stripe_secret_key( false ) ) ); ?>"  size="120" required/></td>
+							<td><input type="text" id="stripe_live_secret_key" name="stripe_live_secret_key" value="<?php echo esc_attr( $this->mask_secret_key( self::get_stripe_secret_key( false ) ) ); ?>"  size="120" /></td>
 						</tr>
 						<tr>
 							<th scope="row"><label for="stripe_live_webhook_key">Webhook Secret Key</label></th>
-							<td><input type="text" id="stripe_live_webhook_key" name="stripe_live_webhook_key" value="<?php echo esc_attr( $this->mask_secret_key( self::get_stripe_webhook_secret_key( false ) ) ); ?>" required size="40"/></td>
+							<td><input type="text" id="stripe_live_webhook_key" name="stripe_live_webhook_key" value="<?php echo esc_attr( $this->mask_secret_key( self::get_stripe_webhook_secret_key( false ) ) ); ?>" size="40"/></td>
 						</tr>
 					</table>
 					<hr>
@@ -253,15 +247,15 @@ class MSWR_Settings {
 					<table class="form-table">
 						<tr>
 							<th scope="row"><label for="stripe_test_public_key">Public Key*</label></th>
-							<td><input type="text" id="stripe_test_public_key" name="stripe_test_public_key" value="<?php echo esc_attr( self::get_stripe_public_key( true ) ); ?>"  size="120" required/></td>
+							<td><input type="text" id="stripe_test_public_key" name="stripe_test_public_key" value="<?php echo esc_attr( self::get_stripe_public_key( true ) ); ?>"  size="120" /></td>
 						</tr>
 						<tr>
 							<th scope="row"><label for="stripe_test_secret_key">Secret Key*</label></th>
-							<td><input type="text" id="stripe_test_secret_key" name="stripe_test_secret_key" value="<?php echo esc_attr( $this->mask_secret_key( self::get_stripe_secret_key( true ) ) ); ?>"  size="120" required/></td>
+							<td><input type="text" id="stripe_test_secret_key" name="stripe_test_secret_key" value="<?php echo esc_attr( $this->mask_secret_key( self::get_stripe_secret_key( true ) ) ); ?>"  size="120" /></td>
 						</tr>
 						<tr>
 							<th scope="row"><label for="stripe_test_webhook_key">Webhook Secret Test Key</label></th>
-							<td><input type="text" id="stripe_test_webhook_key" name="stripe_test_webhook_key" value="<?php echo esc_attr( $this->mask_secret_key( self::get_stripe_webhook_secret_key( true ) ) ); ?>" required size="40"/></td>
+							<td><input type="text" id="stripe_test_webhook_key" name="stripe_test_webhook_key" value="<?php echo esc_attr( $this->mask_secret_key( self::get_stripe_webhook_secret_key( true ) ) ); ?>" size="40"/></td>
 						</tr>
 					</table>
 					<hr>
@@ -271,11 +265,11 @@ class MSWR_Settings {
 					<table class="form-table">
 						<tr>
 							<th scope="row"><label for="payment_success_url">Payment Success URL*</label></th>
-							<td><input type="text" id="payment_success_url" name="payment_success_url" value="<?php echo esc_attr( self::get_stripe_success_url() ); ?>" size="40" required/></td>
+							<td><input type="text" id="payment_success_url" name="payment_success_url" value="<?php echo esc_attr( self::get_stripe_success_url() ); ?>" size="40" /></td>
 						</tr>
 						<tr>
 							<th scope="row"><label for="payment_cancelled_url">Payment Cancelled URL*</label></th>
-							<td><input type="text" id="payment_cancelled_url" name="payment_cancelled_url" value="<?php echo esc_attr( self::get_stripe_cancelled_url() ); ?>" size="40" required/></td>
+							<td><input type="text" id="payment_cancelled_url" name="payment_cancelled_url" value="<?php echo esc_attr( self::get_stripe_cancelled_url() ); ?>" size="40" /></td>
 						</tr>
 					</table>
 
@@ -314,6 +308,7 @@ class MSWR_Settings {
 					<hr>
 					<h2>Debugging</h2>
 					<p>Send debugging information to debug.log (debugging must also be enabled in config.php)</p>
+					<p><strong>Debugging should not be enabled on a production server</strong></p>
 					<table class="form-table">
 						<tr>
 							<th scope="row"><label for="debug_mode">Enable Debugging</label></th>
@@ -457,11 +452,20 @@ class MSWR_Settings {
 		return '';
 	}
 	
+	public static function is_gateway_live() {
+		
+		return get_option( self::$stripe_live_mode_option, false );
+	}
+	
+	/*
+	 * Returns the correct API key depending on the test-mode option
+	 * private helper
+	 */
 	private static function get_stripe_key( $key_options, $test = null ) {
 	
 		// if null, check the 'test' option
 		if ( is_null( $test ) )
-			$type = get_option( self::$stripe_live_mode_option, false ) ? 'live' : 'test';
+			$type = self::is_gateway_live() ? 'live' : 'test';
 
 		else 
 			$type = $test ? 'test' : 'live';
