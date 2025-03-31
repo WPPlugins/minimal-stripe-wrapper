@@ -52,13 +52,37 @@ function mswr_showModal( event, content, modalWidth = 500, modalHeight = 500 ) {
 document.addEventListener( "DOMContentLoaded", function () {
 
   // Close when clicking outside the modal (on the overlay)
-	document.getElementById( "mswr-modal-overlay").addEventListener( "click", function ( event ) {
+  overlay = document.getElementById( "mswr-modal-overlay" );
+  if ( overlay ) {
+		overlay.addEventListener( "click", function ( event ) {
 
-		// ensure that the target is the overlay.. not events bubbled up from the modal itself.. 
-		// this prevents clicking on the modal to close .. so we can copy text from the modal
-		if ( event.target === this ) { 
-			document.getElementById( "mswr-modal" ).style.display = "none";
-			document.getElementById( "mswr-modal-overlay" ).style.display = "none";
-		}
+			// ensure that the target is the overlay.. not events bubbled up from the modal itself.. 
+			// this prevents clicking on the modal to close .. so we can copy text from the modal
+			if ( event.target === this ) { 
+				document.getElementById( "mswr-modal" ).style.display = "none";
+				document.getElementById( "mswr-modal-overlay" ).style.display = "none";
+			}
+		});
+	}
+	
+	// handle the click-to-copy-to-clipboard function	
+	document.querySelectorAll( ".mswr-copy-container" ).forEach( copyContainer => {
+		const tooltip = copyContainer.querySelector( ".mswr-copy-tooltip" );
+
+		copyContainer.addEventListener( "click", function () {
+			
+			const endpoint = copyContainer.querySelector( ".mswr-copy-text" ).innerText;
+			navigator.clipboard.writeText( endpoint ).then( () => {
+				
+				tooltip.innerText = "Copied!";
+				setTimeout( () => tooltip.innerText = "Click to copy", 2000 );
+				
+			}).catch( err => {
+				
+				console.error( "Failed to copy: ", err );
+			});
+		});
 	});
+	
 });
+

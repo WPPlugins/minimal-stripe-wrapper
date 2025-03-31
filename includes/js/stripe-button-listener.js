@@ -49,7 +49,7 @@ document.addEventListener( 'DOMContentLoaded', function () {
 				return response.json();
       } )
 			.then( data => {
-				console.log( data.sessionId ); // log success message
+//				console.log( data.sessionId ); // log success message
 				const stripe = Stripe( customRest.publicKey );
 				stripe.redirectToCheckout( { sessionId: data.sessionId } );
 //				location.reload;

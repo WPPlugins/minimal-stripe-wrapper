@@ -2,7 +2,7 @@
 Contributors: jerrystewart99
 Tags: stripe, membership, credit card, payment, donation
 Tested up to: 6.7
-Stable tag: 1.1.4
+Stable tag: 1.1.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -27,13 +27,15 @@ Please visit the full [Plugin Documentation](https://plugins.webworkz.nz) page.
 
 * Will work with either logged in users (eg. a membership site) or not logged in users (eg. a donation)
 
-* Includes a shortcode Donate Form with amount entry.
+* Includes a shortcode Donate Form with variable amount.
 
-* Transactions history in the Dashboard for tracking and cross-referencing transactions with Stripe
+* Downloadable transactions history in the WP dashboard for tracking and cross-referencing transactions.
 
 = Security =
 
 * Uses Stripe-hosted forms. No card data touches your server.
+
+* Rate-limiting for extra protection.
 
 * Stripe secret keys are stored encrypted.
 
@@ -57,17 +59,24 @@ See also the [Stripe Consumer Terms of Service](https://stripe.com/legal/consume
 
 == How it Works ==
 
-You can initiate a Stripe payment with any of these 3 methods:
+You can initiate a Stripe payment with any of these methods:
 
-1. By using any clickable element of your choice (eg. a <button\> or <a\>) 
-2. By using a shortcode-generated button provided by this plugin.
-3. By using an action hook. 
+1. The Gutenberg block element 'Minimal Stripe Button'
+2. By using any clickable element of your choice (eg. a <button\> or <a\>) 
+3. By using the shortcode-generated button.
+4. By using an action hook. 
+5. By using the shortcode-generated donate-form.
 
 
-= Method 1: Use a custom button =
+= Method 1: A Gutenberg block element =
 
-Suitable for Gutenberg or the page builder of your choice (eg. A Divi Button).
-Simply add the following css class to your element so that it can initiate a Stripe transaction.
+Add to your page using the Wordpress block editor.
+
+
+= Method 2: Use an existing clickable element =
+
+Add a css class to any clickable target element.
+eg. Use the page builder of your choice (eg. A Divi Button).
 
 `class="mswr-stripe-payment"`
 
@@ -75,22 +84,22 @@ Then add a filter hook to enter/modify your specific payment details.
 
 For example:
 
-`add_filter( 'mswr_pre_stripe_checkout', function( \$args ) {`
+`add_filter( 'mswr_pre_stripe_checkout', function( $args ) {`
 ``
 `  // add payment details`
-`  \$args[ 'amount' ] = \$amount;		        // use the smallest unit of your currency. ie. \$123.45 => '12345'`
-`  \$args[ 'currency' ] = 'nzd';		        // iso 4217 currency code`
-`  \$args[ 'email' ] = abc@test.com;			// eg. wp_get_current_user()->user_email;`
-`  \$args[ 'product' ] = 'Your Product/Service name';`	// will appear on the Stripe Checkput page
-`  \$args[ 'user_meta' ] = 'Membership Renewal';`	// user-defined tag that can help identify a transaction in the Stripe webhook callback
+`  $args[ 'amount' ] = $amount;		        // use the smallest unit of your currency. ie. $123.45 => '12345'`
+`  $args[ 'currency' ] = 'nzd';		        // iso 4217 currency code`
+`  $args[ 'email' ] = abc@test.com;			// eg. wp_get_current_user()->user_email;`
+`  $args[ 'product' ] = 'Your Product/Service name';`	// will appear on the Stripe Checkput page
+`  $args[ 'user_meta' ] = 'Membership Renewal';`	// user-defined tag that can help identify a transaction in the Stripe webhook callback
 ``
-`  return \$args;`
+`  return $args;`
 `});`
 
 
-= Method 2: Using a shortcode button =
+= Method 3: Using a shortcode-generated button =
 
-This method requires no php code. You can however, optionally add php hooks to modify the Stripe parameters and to perform actions on Stripe webhook callback.
+This method requires no php code. You can however, optionally add a php hook (as above) to modify the Stripe parameters and to perform extra actions on the Stripe webhook callback.
 
 Example shortcode:
 
@@ -98,71 +107,32 @@ Example shortcode:
 
 
 
-= Method 3: Action hook =
+= Method 4: Action hook =
 
-Use PHP from your back end to fire a Wordpress 'action' which initiates a Stripe Checkout session with the specified Stripe arguments 
+A developer method.
+Use PHP from your code to fire a Wordpress 'action' which initiates a Stripe Checkout session with the specified Stripe arguments 
 
 Action hook: `mswr_initiate_stripe_payment`
 
 Example:
 
-`\$args = [ 'amount' => '12345' ];`
-`do_action( 'mswr_initiate_stripe_payment', \$args );`
+`$args = [ 'amount' => '12345' ];`
+`do_action( 'mswr_initiate_stripe_payment', $args );`
 ...
 
-== Hooks available in Minimum Stripe Wrapper ==
+== Hooks available in Minimal Stripe Wrapper ==
 
 `1. mswr_initiate_stripe_payment`
 `2. mswr_pre_stripe_checkout`
 `3. mswr_{\$type}`
 `4. mswr_shortcode_html`
 
-..
+= Method 5: Donate Form =
 
-`1. mswr_initiate_stripe_payment`
+Shortcode generated Donate Form where the user can select the amount to pay.
 
-Description
-Action hook (Method 3)
-Initiate a Stripe Checkout.
-You provide the Stripe arguments here and/or in the `'mswr_pre_stripe_checkout'` filter.
 
-Example:
-
-`do_action( 'mswr_initiate_stripe_payment', [ 'amount' => '12345' ] ); // add other arguments as required`
-
-----
-
-`2. mswr_pre_stripe_checkout`
-
-Description
-Filter hook fired after 'initiate' and before invoking the Stripe API.
-Provided for you to add parameters that are sent to Stripe Checkout
-
-Example:
-
-`add_filter( 'mswr_pre_stripe_checkout', 'function_to_add_your_stripe_arguments' );`
-
-----
-
-`3. mswr_{\$type}`
-
-Description
-Action hook
-Stripe webhook callback
-`\$type` will be the name of the webhook event you set up in your Stripe dashboard
-
-Example:
-If you set up Stripe to send webhook notifications for `payment_intent.succeeded`, you would handle that with:
-
-`add_action( "mswr_payment_intent_succeeded", 'your_webhook_handler' );`
-
-----
-
-`4. mswr_shortcode_html`
-
-Description
-Filter hook
-Provides the ability to customise the html provided by the shortcode.
+See the [Plugin Documentation](https://plugins.webworkz.nz) for a full description
 
 
 
@@ -207,8 +177,16 @@ Simply deactivate and delete the plugin. It will clean up nicely and leave no tr
 3. Example of the Stripe Checkout page
 4. Transaction Log Admin Page
 5. Donate Form
+6. Gutenberg Block Minimal Stripe Button
 
 == Changelog ==
+
+= 1.1.6 =
+Add Gutenberg block for button
+
+= 1.1.5 =
+Add click-to-copy link for Stripe endpoint
+fix: donate form redirection, js console error
 
 = 1.1.4 =
 added transactions csv download

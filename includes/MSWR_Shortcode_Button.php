@@ -102,7 +102,7 @@ class MSWR_Shortcode_Button {
 		
 //		error_log( 'html before filter = ' . $default_html );
 		
-//		$data_params = $this->extract_data_params( $default_html );
+		$data_params = $this->extract_data_params( $default_html );
 //		error_log( 'data-params = ' . print_r( $data_params, true ) );
 
 		/**
@@ -176,7 +176,7 @@ class MSWR_Shortcode_Button {
 //		error_log( 'shortcode atts = ' . print_r( $atts, true  ) );
 		
 		$label = $atts[ 'label' ] ?? 'Pay Now';		
-//		$button_class = $atts[ 'button_class' ] ?? '';		
+		$no_wrap = isset( $atts[ 'block-nowrap' ] ) ? true : false;
 
     $default_atts =
 			[	'amount' => '',	
@@ -193,15 +193,23 @@ class MSWR_Shortcode_Button {
   
 		// Encode parameters as JSON
 		$json_params = wp_json_encode( $params, JSON_UNESCAPED_SLASHES );
+		
+		ob_start();
+		?>
+		<div class="mswr-button-wrap">
+			<button class="mswr-stripe-payment" data-params='<?php echo esc_attr( $json_params ); ?>'><?php echo esc_html( $label ); ?></button>
+		</div>
+		<?php
+		
+		$html = ob_get_clean();
 
-// remove button-class, functionality covered byu user_meta
-//    $default_html = '<button class="mswr-stripe-payment ' . esc_attr( sanitize_html_class( ( $button_class ? : '' ) ) ) . '" data-params=\'' . esc_attr( $json_params ) . '\'>' . esc_html( $label ) . '</button>';
-    $default_html = 
-    	'<div class="mswr-button-wrap">' .
-    		'<button class="mswr-stripe-payment" data-params=\'' . esc_attr( $json_params ) . '\'>' . esc_html( $label ) . '</button>' .
-    	'</div>';
-
-		return $this->get_mswr_shortcode_html( $default_html );
+//		error_log( 'shortcode html = ' . $html );
+				
+//    $default_html = $no_wrap ? '' : '<div class="mswr-button-wrap">';
+//		$default_html .= '<button class="mswr-stripe-payment" data-params=\'' . esc_attr( $json_params ) . '\'>' . esc_html( $label ) . '</button>';
+//    $default_html .= $no_wrap ? '' : '</div>';
+		
+		return $this->get_mswr_shortcode_html( $html );
 	}
 	
 	

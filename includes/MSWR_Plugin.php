@@ -25,7 +25,7 @@ add_action( 'template_redirect', function() {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	if ( isset( $_GET[ 'mswr_reason' ] ) && $_GET[ 'mswr_reason' ] === 'stripe-checkout-cancelled' ) {
 
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$session_id = isset( $_GET[ 'session_id' ] ) ? sanitize_text_field( wp_unslash( $_GET[ 'session_id' ] ) ) : '';
 
 		// Use the Stripe API to retrieve the session details .. provides validation of the session_id
@@ -43,6 +43,10 @@ add_action( 'template_redirect', function() {
 			// Handle the error, possibly log it or show an error message
 			MSWR_Database::log_event( 'Stripe Checkout Error', 'Failed to retrieve session', $session_id );
 		}
+		
+		// remove the offending query args for a cleaner url
+		wp_safe_redirect( esc_url( remove_query_arg( [ 'mswr_reason', 'session_id' ] ) ) );
+		exit;	
 	}
 });
 
@@ -139,7 +143,9 @@ class MSWR_Plugin {
 	
 
 	/*
-	 * initiated from js via a REST callback - starts a Stripe Checkout session
+	 * Start a Stripe Checkout session
+	 *
+	 * initiated from js via stripe-button-listener.js - REST callback - 
 	 */
 	public function create_stripe_checkout_session( \WP_REST_Request $request ) {
 
@@ -237,8 +243,8 @@ class MSWR_Plugin {
 			'product' 							( default = 'Payment' )
 			'quantity' 		 					( default = 1 )
 			'email' 			 					( default = '' ) ** If specified, pre-fills the Stripe Checkout form. If not specified, user must enter email on Stripe Checkout form
-			'success_url' 					( default = '/payment-success' )
-			'cancelled_url' 				( default ='/payment-cancelled' )
+			'success_url' 					( default = system-wide plugin option )
+			'cancelled_url' 				( default = system-wide plugin option )
 			'user_meta'							( '' ) ** OPTIONAL
 	 *
 	 * @return 
@@ -250,8 +256,11 @@ class MSWR_Plugin {
 		if ( !is_array( $args ) )
 			return;
 			
-//    error_log( 'initial args = ' . print_r( $args, true ) );
+    // remove items with 'empty' values'
+    $args = array_filter( $args );
 
+//error_log( 'initial args = ' . print_r( $args, true ) );
+    
 		if ( !$this->check_rate_limit() ) {
 			
 			//TODO send email to admin
@@ -286,6 +295,9 @@ class MSWR_Plugin {
 //			MSWR_Database::log_event( 'Initiate Stripe. args', $args  );
 		
 		$sanitized_args = $this->sanitize_stripe_args( $args );
+		
+//error_log( 'sanitixed args = ' . print_r( $sanitized_args, true ) );
+		
 
 //    error_log( 'sanitised args = ' . print_r( $sanitized_args, true ) );
 
@@ -310,10 +322,12 @@ class MSWR_Plugin {
 				    					'cancelled_url' => MSWR_Settings::get_stripe_cancelled_url(),
 				    				];
 				    				
+//error_log( 'default args = ' . print_r( $default_args, true ) );				    				
+				    				
 		// overwrite defaults as required
 		$merged_args = array_merge( $default_args, $sanitized_args );
     
-//    error_log( 'merged args = ' . print_r( $merged_args, true ) );
+//error_log( 'merged args = ' . print_r( $merged_args, true ) );
 
     /*
      * Filter the parameters sent to the Stripe Checkout
@@ -327,10 +341,10 @@ class MSWR_Plugin {
 					'product' 							( default = 'Payment' )
 					'quantity' 		 					( default = 1 )
 					'email' 			 					( If specified, pre-fills the Stripe Checkout form. If not specified, user must enter email on Stripe Checkout form )
-					'success_url' 					( default = '/payment-success' )
-					'cancelled_url' 				( default ='/payment-cancelled' )
+					'success_url' 					( default = system-wide plugin option )
+					'cancelled_url' 				( default = system-wide plugin option )
 					'css_classes'						( array of the css classes applied to the target html element - provided for target identification )
-					'user_meta'							additional field added to the transaction which is available in in the Webhook callback. *OPTIONAL*
+					'user_meta'							additional field added to the transaction which is available in in the filter hook {mswr_transaction_complete}. *OPTIONAL*
 																	May be scalar or an array. eg.
 																	{array} [ 'user_meta' => 'myValue' ] : 
 																		myValue is accessed in the mswr_transaction_
@@ -345,17 +359,15 @@ class MSWR_Plugin {
 			return new \WP_Error( 'stripe_error', 'Unable to create session: ' . 'No Stripe parameters', ['status' => 500] );
     }
 
-//    error_log( 'filtered args = ' . print_r( $filtered_args, true ) );
-    
     // re-sanitize after filter
-		$sanitized_args = $this->sanitize_stripe_args( $filter_args );
+		$filter_args = $this->sanitize_stripe_args( $filter_args );
 
-//    error_log( 'sanitised args = ' . print_r( $sanitized_args, true ) );
-
-		// use parameters as filtered, except that if the filter has removed them entirely, reinstate them with default required values.
-    $args = array_merge( $args, $sanitized_args );
+//error_log( 'filtered args = ' . print_r( $filter_args, true ) );
     
-//    error_log( 'final Stripe args = ' . print_r( $args, true ) );
+		// use parameters as filtered, except that if the filter has removed them entirely, reinstate them with default required values.
+    $args = array_merge( $args, $filter_args );
+    
+//error_log( 'final Stripe args = ' . print_r( $args, true ) );
     
 		try {
 			
@@ -399,7 +411,11 @@ class MSWR_Plugin {
 			// If email is set, it will pre-fill the email field in stripe checkout, otherwise Stripe will ask for an email.
 			if ( isset( $args[ 'email' ] ) && !empty( $args[ 'email' ] ) )
 				$stripe_args[ 'customer_email' ] = $args[ 'email' ];
-/*			
+				
+//error_log( 'stripe args = ' . print_r( $stripe_args, true ) );
+
+/* Discontinued using Stripe's usermeta in favour of recording user_meta in the transaction table when the session is created and retreiving it when tx is complete..
+ The entire transaction is available in the 'mswr_transaction_complete' filter hook
 			// add user defined metadata (if any))
 			if ( isset( $args[ 'user_meta' ] ) ) {
 				
@@ -454,7 +470,7 @@ class MSWR_Plugin {
 			else {
 				
 				// redirect to Stripe now
-				wp_redirect( $session->url );
+				wp_redirect( esc_url( $session->url ) );
 				exit;
 			}
     } catch ( \Exception $e ) {
@@ -698,12 +714,14 @@ class MSWR_Plugin {
     // Allow empty strings or validate URL.
     $sanitized_url = $value === '' ? '' : esc_url_raw( $value );
     
-    if ( filter_var( $sanitized_url, FILTER_VALIDATE_URL ) )
+    if ( filter_var( $sanitized_url, FILTER_VALIDATE_URL ) ) {
 			// It's a fully defined URL
 			return $sanitized_url;
-    else
+		}
+    else {
 			// It's a partially defined URL, so convert it to a full URL
 			return home_url( $sanitized_url );
+		}
   }
   
   /* 

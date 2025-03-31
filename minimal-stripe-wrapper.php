@@ -2,7 +2,7 @@
 /**
  * Plugin Name: 			Minimal Stripe Wrapper
  * Description: 			A lightweight plugin for Stripe single payments.
- * Version: 					1.1.4
+ * Version: 					1.1.6
  * Requires at least:	6.2
  * Requires PHP:			7.0
  * Author: 						Jerry Stewart
@@ -57,27 +57,16 @@ register_activation_hook( __FILE__, function() {
 });
 
 add_action( 'init', function() {
-	
+
+	// register the gutenberg block	
+	register_block_type( __DIR__ . '/build/minimal-stripe-button' );
+
 	// always create instances on startup
 	$plugin = new MSWR_Plugin();
 	new MSWR_Settings();
 	// ensure object is created .. so form handler is registered
 	new MSWR_Donate_Form();
 	
-/*	
-	// add a listener so Stripe can be initated by do_action( 'mswr_initiate_stripe_payment' .. etc
-	add_action( 'mswr_initiate_stripe_payment', function( $args ) use ( $plugin ) {
-    _deprecated_function( "do_action( 'mswr_initiate_stripe_payment' )", '1.1.2', 'apply_filters(\'mswr_initiate_stripe_payment\')');
-		
-		try{		
-			$plugin->initiate_stripe_payment( $args, false );
-		} catch( Exception $e ) {
-			// prevent the exception from propogating up and killing Wordpress
-			// this is not ideal as the caller gets no direct way of knowing an error has occurred
-			// maybe remove the do_action() gateway entirely in future in favour of REST
-		}
-	});
-*/	
 	// add a listener so Stripe can be initated by do_action( 'mswr_initiate_stripe_payment' .. etc
 	// use a filter instead of action so we can get error info...
 	add_filter( 'mswr_initiate_stripe_payment', function( $args ) use ( $plugin ) {
@@ -92,6 +81,7 @@ add_action( 'init', function() {
 		}
 	});
 	
+
 	// have to add the filter early as it's called early.
 	// ideally it would be in the MSWR_Transactions_Table and MSWR_Logs_Table but they have to be instantiated later .. see comment in MSWR_Settings about that.
 	add_filter( 'set-screen-option', function( $status, $option, $value ) {

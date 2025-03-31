@@ -1,4 +1,4 @@
-
+/* ---- Log Table page modal reveal ---- */
 #mswr-modal {
     display: none;
     box-sizing: border-box;  /* Include padding and border in width calculation */
@@ -21,3 +21,35 @@
     background: rgba(0, 0, 0, 0.5);
     z-index: 999;
 }
+
+/* ---- Copy to clipboard ---- */
+.mswr-copy-container {
+	display: inline-block;
+	position: relative;
+	cursor: pointer;
+	background: #f4f4f4;
+	padding: 8px 12px;
+	border-radius: 5px;
+	font-family: Arial, sans-serif;
+	border: 1px solid #ddd;
+}
+
+.mswr-copy-tooltip {
+	visibility: hidden;
+	background-color: black;
+	color: #fff;
+	text-align: center;
+	padding: 5px;
+	border-radius: 5px;
+	position: absolute;
+	top: -30px;
+	left: 50%;
+	transform: translateX(-50%);
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.mswr-copy-container:hover .mswr-copy-tooltip {
+	visibility: visible;
+}
+

@@ -147,7 +147,7 @@ class MSWR_Settings {
 				'mswr-settings',	// parent slug
 				'Logs',												// Page title
 				'Logs',												// Menu Title
-				'manage_options',											// Capability
+				'manage_options',							// Capability
 				'mswr-logs',									// Slug 
 			[ $this, 'render_logs_page' ]
 			);
@@ -226,6 +226,14 @@ class MSWR_Settings {
 					</table>
 					<hr>					
 					
+					<h2>Stripe Webhook Endpoint</h2>
+					<p>Copy this to create endpoints in your Stripe dashboard:</p>
+					<div class="mswr-copy-container">
+				    <span class="mswr-copy-text"><?php echo esc_url( home_url( '/wp-json/minimal-stripe-wrapper/v1/stripe-webhook' ) ); ?></span>
+				    <span class="mswr-copy-tooltip">Click to copy</span>
+					</div>					
+					<hr>					
+
 					<h2>Stripe Live Keys</h2>
 					<table class="form-table">
 						<tr>
@@ -261,7 +269,8 @@ class MSWR_Settings {
 					<hr>
 					
 					<h2>Stripe Redirection</h2>
-					<p>The pages that Stripe redirects to after Stripe Checkout completion</p>
+					<p>The default pages that Stripe redirects to after Stripe Checkout completion. May be overwritten in shortcode or API hooks</p>
+					<p>If blank, will use site home URL</p>
 					<table class="form-table">
 						<tr>
 							<th scope="row"><label for="payment_success_url">Payment Success URL*</label></th>
@@ -307,8 +316,8 @@ class MSWR_Settings {
 
 					<hr>
 					<h2>Debugging</h2>
-					<p>Send debugging information to debug.log (debugging must also be enabled in config.php)</p>
-					<p><strong>Debugging should not be enabled on a production server</strong></p>
+					<p>Write debugging information to debug.log (debugging must also be enabled in config.php)</p>
+					<p><strong>Debugging should be disabled in production</strong></p>
 					<table class="form-table">
 						<tr>
 							<th scope="row"><label for="debug_mode">Enable Debugging</label></th>

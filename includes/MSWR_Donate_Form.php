@@ -54,7 +54,7 @@ class MSWR_Donate_Form {
 			'amount'					=> '10',
 			'currency' 				=> 'usd',
 			'email' 					=> '',
-			'product' 				=> 'Product',						// appears on Stripe Checkout Form
+			'product' 				=> 'Donation',						// appears on Stripe Checkout Form
 			'user_meta' 			=> '',
 			'success_url'			=> '',
 			'cancelled_url'		=> '',
@@ -137,14 +137,22 @@ function mswr_handle_donate_form_submission() {
 	$args = [];
 	$args[ 'amount' ] = isset( $_POST[ 'amount' ]) ? floatval( wp_unslash( $_POST[ 'amount' ] ) ) : 0;
 	$args[ 'currency' ] = isset( $_POST[ 'currency' ] ) ? sanitize_text_field( wp_unslash( $_POST[ 'currency' ] ) ) : 'USD';
-	$args[ 'email' ] = isset( $_POST[ 'email' ] ) ? sanitize_text_field( wp_unslash( $_POST[ 'email' ] ) ) : '';
-	$args[ 'product' ] = isset( $_POST[ 'product' ] ) ? sanitize_text_field( wp_unslash( $_POST[ 'product' ] ) ) : '';
-	$args[ 'user_meta' ] = isset( $_POST[ 'user_meta' ] ) ? sanitize_text_field( wp_unslash( $_POST[ 'user_meta' ] ) ) : '';
-	// suppress warnings. sanitization is sufficient
-	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-	$args[ 'success_url' ] = isset( $_POST[ 'success_url' ] ) ? esc_url( wp_unslash( $_POST[ 'success_url' ] ) ) : '';
-	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-	$args[ 'cancelled_url' ] = isset( $_POST[ 'cancelled_url' ] ) ? esc_url( wp_unslash( $_POST[ 'cancelled_url' ] ) ) : '';
+
+	// if any of the following fields are blank, then don't add them to the args. Let system defaults take over
+	if ( !empty( $_POST[ 'email' ] ) )
+		$args[ 'email' ] = sanitize_text_field( wp_unslash( $_POST[ 'email' ] ) );
+	
+	if ( !empty( $_POST[ 'product' ] ) )
+		$args[ 'product' ] = sanitize_text_field( wp_unslash( $_POST[ 'product' ] ) );
+	
+	if ( !empty( $_POST[ 'user_meta' ] ) )
+		$args[ 'user_meta' ] = sanitize_text_field( wp_unslash( $_POST[ 'user_meta' ] ) );
+
+	if ( !empty( $_POST[ 'success_url' ] ) )
+		$args[ 'success_url' ] = sanitize_url( wp_unslash( $_POST[ 'success_url' ] ) );
+
+	if ( !empty( $_POST[ 'cancelled_url' ] ) )
+		$args[ 'cancelled_url' ] = sanitize_url( wp_unslash( $_POST[ 'cancelled_url' ] ) );
 
 //error_log( 'args = ' . print_r( $args, true ) );
 
@@ -154,7 +162,7 @@ function mswr_handle_donate_form_submission() {
 		// TODO handle this better
 		wp_die( 'Error: Minimum payment amount is $1.00.' );
 	}
-	$args[ 'amount' ] *= 100;			// amount in cents, for Stripe
+	$args[ 'amount' ] *= 100;			// amount in cents, convert for Stripe
 
 	// Validate currency (optional - restrict to known values)
 	if ( !array_key_exists( strtoupper( $args[ 'currency' ] ), ACCEPTED_CURRENCIES ) ) {
