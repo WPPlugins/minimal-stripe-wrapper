@@ -241,7 +241,7 @@ class MSWR_Database {
 
 		$args = self::sanitize_and_filter_columns( $args, $valid_columns );
 		
-//		error_log( 'insert transaction args = ' . print_r( $args, true ) );
+		error_log( 'insert transaction args = ' . print_r( $args, true ) );
 
 		// proper sanitization occurs in sanitize_and_filter_columns()
 		
@@ -251,7 +251,7 @@ class MSWR_Database {
 		);
 		
 		if ( $result === false ) {
-			mswr_error_log( "MSWR Database Insert Error: " . $this->wpdb->last_error );
+			mswr_error_log( "MSWR Database Insert Error: " . $wpdb->last_error );
 			return false;
 		}
 
@@ -467,7 +467,7 @@ class MSWR_Database {
 //		error_log( 'query = ' . $query . ' where = ' . print_r( $where_spec, true ) );
 
 		// Prepare and return the results
-		if ( is_array( $where_spec[ 'params' ] ) && count( $where_spec[ 'params' ] ) > 0 ) {
+		if ( !empty( $where_spec[ 'params' ] ) ) {
 
 			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 			return $wpdb->get_results( $wpdb->prepare( $query, ...$where_spec['params'] ), ARRAY_A );
@@ -493,10 +493,10 @@ class MSWR_Database {
 			$where_spec[ 'sql' ],
 		);
 		
-		if ( is_array( $where_spec[ 'params' ] ) && count( $where_spec[ 'params' ] ) > 0 ) {
+		if ( !empty( $where_spec[ 'params' ] ) ) {
 
 			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-			return $wpdb->get_var( $wpdb->prepare( $query, $where_spec[ 'params' ] ) );
+			return $wpdb->get_var( $wpdb->prepare( $query, ...$where_spec[ 'params' ] ) );
 		}
 		else {
 

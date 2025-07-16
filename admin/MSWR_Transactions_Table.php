@@ -86,13 +86,14 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 			// handle the download-csv action
 			add_action( 'admin_init', function () {
 
-				if ( isset( $_GET[ 'action' ] ) && sanitize_text_field( wp_unslash( $_GET['action'] ) ) === 'download_csv' ) {
+				if ( isset( $_GET[ 'action' ] ) && sanitize_text_field( wp_unslash( $_GET['action'] ) ) === 'mswr_download_csv' ) {
 
-					if ( !isset( $_GET[ '_wpnonce' ] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET[ '_wpnonce' ] ) ), 'download_csv' ) ) {
+					if ( !isset( $_GET[ '_wpnonce' ] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET[ '_wpnonce' ] ) ), 'mswr_download_csv' ) ) {
 						wp_die( 'Security check failed' );
 					}
-
-					$filename = 'mswr_transactions_' . gmdate( 'Ymd-His' ) . '.csv';
+		
+					// JMS 9/6/25 - filename changed so that date appears first so directory listing will appear chronologically 
+					$filename = gmdate( 'Ymd-His' ) . '_mswr_transactions' . '.csv';
 
 					// Initialize the filesystem
 					global $wp_filesystem;
@@ -103,7 +104,7 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 
 					// Define your headers
 					header( 'Content-Type: text/csv; charset=UTF-8' );
-					header( 'Content-Disposition: attachment; filename="' . esc_attr( $filename ) . '"' );
+					header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $filename ) . '"' );
 
 					// Create a temporary file for output - WP best practice
 					$temp_file = wp_tempnam( $filename );
@@ -164,13 +165,13 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 					
 				$download_url = add_query_arg( [
 					'page'      => isset( $_REQUEST[ 'page' ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ 'page' ] ) ) : '',
-					'action'    => 'download_csv',
-					'_wpnonce'  => wp_create_nonce( 'download_csv' )
+					'action'    => 'mswr_download_csv',
+					'_wpnonce'  => wp_create_nonce( 'mswr_download_csv' )
 				], admin_url( 'admin.php' ) );
 
+				// JMS 9/6/25 : float added to make sure button appears on the left of the screen even with pagination active
 				// phpcs:enable WordPress.Security.NonceVerification.Recommended
-
-				echo '<a href="' . esc_url( $download_url ) . '" class="button">Download CSV</a>';
+				echo '<a style="float: left;" href="' . esc_url( $download_url ) . '" class="button">Download CSV</a>';
 			}
 		}
 
@@ -278,17 +279,14 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 		}
 		
 		/*
-		 * All columns are sortable except the cb col
+		 * All columns are sortable except the cb & user col
 		 */
 		public function get_sortable_columns() {
 			
-			$columns = $this->get_columns();
-			unset( $columns[ 'cb' ] );
-			
 			$sortable_columns = [];
-			foreach( $columns as $col => $def ) {
-				
-				$sortable_columns[ $col ] = [ $col, false ];
+			foreach( $this->get_columns() as $col => $value ) {
+				if ( !in_array( $col, [ 'cb', 'user' ] ) )
+					$sortable_columns[ $col ] = $value;
 			}
 			
 			return $sortable_columns;

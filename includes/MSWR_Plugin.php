@@ -142,10 +142,11 @@ class MSWR_Plugin {
 	
 	
 
-	/*
-	 * Start a Stripe Checkout session
-	 *
-	 * initiated from js via stripe-button-listener.js - REST callback - 
+	/**
+	 * REST callback to initiate Stripe Checkout session.
+	 * Called via JS trigger (stripe-button-listener.js).
+	 * 
+	 * @return WP_REST_Response|\WP_Error
 	 */
 	public function create_stripe_checkout_session( \WP_REST_Request $request ) {
 
@@ -167,8 +168,16 @@ class MSWR_Plugin {
     if ( $classes )
     	$args[ 'css_classes' ] = rest_sanitize_array( $classes );
     	
-    $via_rest = true;
-    return $this->initiate_stripe_payment( $args, $via_rest );
+    try {
+    	
+	    $session = $this->initiate_stripe_payment( $args );
+			return rest_ensure_response( [ 'sessionId' => $session->id ] );
+    } 
+    catch ( \Exception $e ) {
+
+			MSWR_Database::log_event( 'Stripe Error', $e->getMessage(), ( isset( $session ) ? $session->id : null ) );
+			return new \WP_Error( 'stripe_error', 'Unable to create session: ' . $e->getMessage(), [ 'status' => 500 ] );
+    }
   }
   
   /*
@@ -189,6 +198,9 @@ class MSWR_Plugin {
 		if ( is_null( $request_count ) || $request_count >= $rate_limit ) {
 			
 			MSWR_Database::log_event( 'Rate Limit', "IP {$customer_ip} has been blocked by MSWR because it has exceeded the specified rate limit requests per hour: {$request_count} >= {$rate_limit}" );
+			
+			do_action( 'mswr_rate_limit_exceeded', $customer_ip );
+
 			return false;
 		}
 
@@ -247,14 +259,13 @@ class MSWR_Plugin {
 			'cancelled_url' 				( default = system-wide plugin option )
 			'user_meta'							( '' ) ** OPTIONAL
 	 *
-	 * @return 
-	 *		if $via_rest, returns a WP_REST_Response object or, if error, WP_Error object
-	 *		if NOT $via_rest, returns a redirect url or, if error, WP_Error object
+	 * @return The Stripe URL
+	 * @throws \Exception on error
 	 */
-	public function initiate_stripe_payment( $args = array(), $via_rest = false ) {
+	public function initiate_stripe_payment( $args = array() ): \Stripe\Checkout\Session {
 		
 		if ( !is_array( $args ) )
-			return;
+			throw new \Exception( 'Missing args in initiate_stripe_payment' );
 			
     // remove items with 'empty' values'
     $args = array_filter( $args );
@@ -262,58 +273,22 @@ class MSWR_Plugin {
 //error_log( 'initial args = ' . print_r( $args, true ) );
     
 		if ( !$this->check_rate_limit() ) {
-			
-			//TODO send email to admin
-
-			$error_message = 'Unable to create Stripe session because rate limit exceeded';
-			$http_code = 429; // too many requests
-			$customer_ip = self::get_client_ip();
-
-//			if ( $via_rest ) {
-				// will cause our js caller to issue a notification to the user via a js popup
-				return new \WP_Error( 
-    			sprintf(
-        		'Error (%s): %s', 
-    		    esc_html( $http_code ), 
-        		esc_html( $error_message ) 
-    			),
-    		[ 'status' => esc_html( $http_code ) ] );			
-/*			}
-			else {
-				// leave this up to the caller to handle
-				throw new \Exception(
-    			sprintf(
-        		'Error (%s): %s', 
-    		    esc_html( $http_code ), 
-        		esc_html( $error_message ) 
-    			),
-    		esc_html( $http_code ) );			
-			}
-*/
+			throw new \Exception( 'Unable to create Stripe session because rate limit exceeded', 429 ); 	// 429 = Too many requests
 		}
 	
 //			MSWR_Database::log_event( 'Initiate Stripe. args', $args  );
 		
 		$sanitized_args = $this->sanitize_stripe_args( $args );
 		
-//error_log( 'sanitixed args = ' . print_r( $sanitized_args, true ) );
-		
-
 //    error_log( 'sanitised args = ' . print_r( $sanitized_args, true ) );
 
 		// use user-provided email unless set to 'none'
 		// if no email provided, use logged-in user email (if user logged in)
-		$email = '';
-		if ( isset( $sanitized_args[ 'email' ] ) ) {
-			if ( $sanitized_args[ 'email' ] === '' ) {
-				if ( is_user_logged_in() )
-					$email = wp_get_current_user()->user_email;
-			}
-			else if ( $sanitized_args[ 'email' ] !== 'none' )
-				$email = $sanitized_args[ 'email' ];
-		}
+		$email = empty( $sanitized_args[ 'email' ] ) 
+			? ( is_user_logged_in() ? wp_get_current_user()->user_email : '' )
+			: ( $sanitized_args[ 'email' ] !== 'none' ? $sanitized_args[ 'email' ] : '' );
 		
-    // define default required values, marged with the args passed in.. all of which may be overwritten in the filter
+    // define default required values, merged with the args passed in.. all of which may be overwritten in the filter
     $default_args = [ 'currency' => 'usd',
 				    					'product' => 'Payment',
 				    					'quantity' => 1,
@@ -329,34 +304,33 @@ class MSWR_Plugin {
     
 //error_log( 'merged args = ' . print_r( $merged_args, true ) );
 
-    /*
-     * Filter the parameters sent to the Stripe Checkout
-     *
-     * @param $class_list All the css classes that are associated with the target element (button). Used to identify the source if there are multiple buttons
-     * @param $args A list of recognised parameters with default values. All other keys are ignored.
-     *
-     * Accepted $args are: defaults in brackets ()
-     			'amount'								amount in cents  *REQUIRED*
-     			'currency'							( default = 'usd' )
-					'product' 							( default = 'Payment' )
-					'quantity' 		 					( default = 1 )
-					'email' 			 					( If specified, pre-fills the Stripe Checkout form. If not specified, user must enter email on Stripe Checkout form )
-					'success_url' 					( default = system-wide plugin option )
-					'cancelled_url' 				( default = system-wide plugin option )
-					'css_classes'						( array of the css classes applied to the target html element - provided for target identification )
-					'user_meta'							additional field added to the transaction which is available in in the filter hook {mswr_transaction_complete}. *OPTIONAL*
-																	May be scalar or an array. eg.
-																	{array} [ 'user_meta' => 'myValue' ] : 
-																		myValue is accessed in the mswr_transaction_
+		/**
+		 * Filter the arguments passed to the Stripe Checkout session.
 		 *
-     */
-    $filter_args = apply_filters( 'mswr_pre_stripe_checkout', $merged_args );
+		 * @hook mswr_pre_stripe_checkout
+		 * @param array $args Sanitized and merged array of Stripe session args.
+		 * @return array Modified Stripe args.
+		 *
+		   		Accepted $args are: defaults in brackets ()
+		   			'amount'								amount in cents  *REQUIRED*
+		   			'currency'							( default = 'usd' )
+						'product' 							( default = 'Payment' )
+						'quantity' 		 					( default = 1 )
+						'email' 			 					( If specified, pre-fills the Stripe Checkout form. If not specified, user must enter email on Stripe Checkout form )
+						'success_url' 					( default = system-wide plugin option )
+						'cancelled_url' 				( default = system-wide plugin option )
+						'css_classes'						( array of the css classes applied to the target html element - provided for target identification )
+						'user_meta'							additional field added to the transaction which is available in in the filter hook {mswr_transaction_complete}. *OPTIONAL*
+																		May be scalar or an array. eg.
+																		{array} [ 'user_meta' => 'myValue' ] : 
+																			myValue is accessed in the mswr_transaction_
+		 */
+		$filter_args = apply_filters( 'mswr_pre_stripe_checkout', $merged_args );
     
 //		MSWR_Database::log_event( 'Initiate Stripe. filtered args', $filter_args  );
     
     if ( !is_array( $filter_args ) || count( $filter_args ) == 0 ) {
-			MSWR_Database::log_event( "Stripe not initiated", "apply_filters( 'mswr_pre_stripe_checkout' ) returned no values"  );
-			return new \WP_Error( 'stripe_error', 'Unable to create session: ' . 'No Stripe parameters', ['status' => 500] );
+			throw new \Exception( "Unable to create session. No args returned from filter: 'mswr_pre_stripe_checkout'", 500 );
     }
 
     // re-sanitize after filter
@@ -369,110 +343,115 @@ class MSWR_Plugin {
     
 //error_log( 'final Stripe args = ' . print_r( $args, true ) );
     
-		try {
-			
-	    if ( !isset( $args[ 'amount' ] ) )	
-	    	throw new \Exception( 'No amount specified' );
-	    
-	    $amount = $this->sanitize_amount( $args[ 'amount' ] );
-	   	if ( $amount === false ) 
-	    	throw new \Exception( 'Invalid Amount. Must be > 0' );
-	   
-	    $surcharge = MSWR_Settings::get_stripe_surcharge( $amount );
-	    
-	    $amount = (int)($amount + $surcharge);
-	    
-	    if ( !isset( $args[ 'currency' ] ) )	throw new \Exception( 'No currency specified' );
-	    
-	    // set up the args sent to the Stripe API. These will also be available in the webhook callback.
-			$stripe_args = [
-				'payment_method_types' => ['card'],
-				'line_items' => [ 
-					[
-						'price_data' => [
-							'currency' => $args[ 'currency' ],
-							'product_data' => [
-								'name' => $args[ 'product' ],
-							],
-						'unit_amount' => $amount,
+    if ( !isset( $args[ 'amount' ] ) )	
+    	throw new \Exception( 'No amount specified' );
+    
+    $amount = $this->sanitize_amount( $args[ 'amount' ] );
+   	if ( $amount === false ) 
+    	throw new \Exception( 'Invalid Amount. Must be > 0' );
+   
+    $surcharge = MSWR_Settings::get_stripe_surcharge( $amount );
+    
+    $amount = (int)($amount + $surcharge);
+    
+    if ( !isset( $args[ 'currency' ] ) )	
+    	throw new \Exception( 'No currency specified' );
+    
+    // set up the args sent to the Stripe API. These will also be available in the webhook callback.
+		$stripe_args = [
+			'payment_method_types' => ['card'],
+			'line_items' => [ 
+				[
+					'price_data' => [
+						'currency' => $args[ 'currency' ],
+						'product_data' => [
+							'name' => $args[ 'product' ],
 						],
-					'quantity' => $args[ 'quantity' ],
-					]
-				],
-				'mode' => 'payment',
-				'success_url' => $args[ 'success_url' ],
-				'cancel_url' => add_query_arg( // assemble the cancelled_url with a query arg, so we can identify that it was cancelled
-					[ 
-						'mswr_reason' => 'stripe-checkout-cancelled',
-						'session_id' => '{CHECKOUT_SESSION_ID}' 
-					], $args[ 'cancelled_url' ] ), 
-			];
+					'unit_amount' => $amount,
+					],
+				'quantity' => $args[ 'quantity' ],
+				]
+			],
+			'mode' => 'payment',
+			'success_url' => $args[ 'success_url' ],
+			'cancel_url' => add_query_arg( // assemble the cancelled_url with a query arg, so we can identify the reason it was cancelled
+				[ 
+					'mswr_reason' => 'stripe-checkout-cancelled',
+					'session_id' => '{CHECKOUT_SESSION_ID}' 
+				], $args[ 'cancelled_url' ] ), 
+		];
+		
+		// If email is set, it will pre-fill the email field in stripe checkout, otherwise Stripe will ask for an email.
+		if ( isset( $args[ 'email' ] ) && !empty( $args[ 'email' ] ) )
+			$stripe_args[ 'customer_email' ] = $args[ 'email' ];
 			
-			// If email is set, it will pre-fill the email field in stripe checkout, otherwise Stripe will ask for an email.
-			if ( isset( $args[ 'email' ] ) && !empty( $args[ 'email' ] ) )
-				$stripe_args[ 'customer_email' ] = $args[ 'email' ];
-				
 //error_log( 'stripe args = ' . print_r( $stripe_args, true ) );
 
 /* Discontinued using Stripe's usermeta in favour of recording user_meta in the transaction table when the session is created and retreiving it when tx is complete..
- The entire transaction is available in the 'mswr_transaction_complete' filter hook
-			// add user defined metadata (if any))
-			if ( isset( $args[ 'user_meta' ] ) ) {
+The entire transaction is available in the 'mswr_transaction_complete' filter hook
+		// add user defined metadata (if any))
+		if ( isset( $args[ 'user_meta' ] ) ) {
+			
+			if ( is_string( $args[ 'user_meta' ] ) )
+				$stripe_args[ 'metadata' ] = [ 'user_meta' => $args[ 'user_meta' ] ]; // single value user_meta=>value
 				
-				if ( is_string( $args[ 'user_meta' ] ) )
-					$stripe_args[ 'metadata' ] = [ 'user_meta' => $args[ 'user_meta' ] ]; // single value user_meta=>value
-					
-				else if ( is_array( $args[ 'user_meta' ] ) )
-					$stripe_args[ 'metadata' ] = $args[ 'user_meta' ]; // array of meta
-			}
+			else if ( is_array( $args[ 'user_meta' ] ) )
+				$stripe_args[ 'metadata' ] = $args[ 'user_meta' ]; // array of meta
+		}
 */				
 
-			$session = \Stripe\Checkout\Session::create( $stripe_args );
-			
-			MSWR_Database::log_event( 'Stripe session created', $stripe_args, $session->id );
+		$session = \Stripe\Checkout\Session::create( $stripe_args );
+		
+		MSWR_Database::log_event( 'Stripe session created', $stripe_args, $session->id );
 /*			
-		$valid_columns = [
-			'session_id' 				=> [ 'required' => true ], 
-			'payment_intent_id' => [],
-			'amount' 						=> [ 'type' => 'float', 'required' => true ], 
-			'surcharge' 				=> [ 'type' => 'float', 'required' => true ], 
-			'currency' 					=> [ 'required' => true ],  
-			'status' 						=> [], 
-			'gateway' 					=> [],
-			'payment_method' 		=> [], 
-			'customer_email' 		=> [ 'required' => true ], 
-			'customer_ip' 			=> [ 'type' => 'text', 'required' => false ], // if not provided, will be added
-		];
+	$valid_columns = [
+		'session_id' 				=> [ 'required' => true ], 
+		'payment_intent_id' => [],
+		'amount' 						=> [ 'type' => 'float', 'required' => true ], 
+		'surcharge' 				=> [ 'type' => 'float', 'required' => true ], 
+		'currency' 					=> [ 'required' => true ],  
+		'status' 						=> [], 
+		'gateway' 					=> [],
+		'payment_method' 		=> [], 
+		'customer_email' 		=> [ 'required' => true ], 
+		'customer_ip' 			=> [ 'type' => 'text', 'required' => false ], // if not provided, will be added
+	];
 */			
 
-			// add '(test)' to the gateway id. this will appear in the transactions table to identify test transactions
-			$gateway = 'stripe';
-			if ( !MSWR_Settings::is_gateway_live() )
-				$gateway .= ' (test)';
-			
-			$transaction_args = [ 
-				'session_id' 			=> $session->id,
-				'amount' 					=> number_format( $session->amount_total / 100, 2 ),
-				'surcharge'				=> number_format( $surcharge / 100, 2 ),
-				'currency'				=> $session->currency,
-				'gateway'					=> $gateway,
-				'customer_email'	=> $session->customer_email,
-				'user_meta'				=> ( isset( $args[ 'user_meta' ] ) ? $args[ 'user_meta' ] : null ),
-				'customer_ip'			=> self::get_client_ip(),
-			];
+		// add '(test)' to the gateway id. this will appear in the transactions table to identify test transactions
+		$gateway = 'stripe';
+		if ( !MSWR_Settings::is_gateway_live() )
+			$gateway .= ' (test)';
+		
+		$transaction_args = [ 
+			'session_id' 			=> $session->id,
+			'amount' 					=> number_format( $session->amount_total / 100, 2 ),
+			'surcharge'				=> number_format( $surcharge / 100, 2 ),
+			'currency'				=> $session->currency,
+			'gateway'					=> $gateway,
+			'customer_email'	=> $session->customer_email,
+			'user_meta'				=> ( isset( $args[ 'user_meta' ] ) ? $args[ 'user_meta' ] : null ),
+			'customer_ip'			=> self::get_client_ip(),
+		];
 
-			MSWR_Database::insert_transaction( $transaction_args );		
+		MSWR_Database::insert_transaction( $transaction_args );		
+		
+		return $session;
+	}
+	
+/*		
+		if ( $via_rest ) {
+			// pass the response back to js which will do the redirect
+			return rest_ensure_response( [ 'sessionId' => $session->id ] );
+		}
+		else {
 			
-			if ( $via_rest ) {
-				// pass the response back to js which will do the redirect
-				return rest_ensure_response( [ 'sessionId' => $session->id ] );
-			}
-			else {
-				
-				// redirect to Stripe now
-				wp_redirect( esc_url( $session->url ) );
-				exit;
-			}
+			// redirect to Stripe now
+			wp_redirect( esc_url( $session->url ) );
+			exit;
+		}
+
+
     } catch ( \Exception $e ) {
 
 			MSWR_Database::log_event( 'Stripe Error', $e->getMessage(), ( isset( $session ) ? $session->id : null ) );

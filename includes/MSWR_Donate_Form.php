@@ -170,19 +170,21 @@ function mswr_handle_donate_form_submission() {
 	}
 
 	// do the Stripe Checkout
-	$referer = apply_filters( 'mswr_initiate_stripe_payment', $args );
-	
-	// if there was an error, redirect to the originating url
-	// under nromal condtions, the redirect to Stripe Checkout has already happened and this thread will die.
-	if ( $referer instanceof WP_Error || !filter_var( $referer, FILTER_VALIDATE_URL ) ) {
+	try {
 
-    // Get the referer from the hidden field
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-    $referer = isset( $_POST[ 'http_referer' ] ) ? esc_url( wp_unslash( $_POST[ 'http_referer' ] ) ) : home_url();
-		wp_redirect( $referer );
+		$session = MSWR_Plugin::initiate_stripe_payment( $args );
+		
+		if ( $session )
+			wp_redirect( esc_url( $session->url ) );
+		exit;
 	}
-
-	exit;
+	catch ( \Exception $e ) {
+		
+	// if there was an error, redirect to the originating url
+    $referer = isset( $_POST[ 'http_referer' ] ) ? sanitize_url( wp_unslash( $_POST[ 'http_referer' ] ) ) : home_url();
+		wp_redirect( esc_url( $referer ) );
+		exit;
+	}
 }
 add_action( 'admin_post_process_payment', '\Webworkz\MSWR\mswr_handle_donate_form_submission' );
 add_action( 'admin_post_nopriv_process_payment', '\Webworkz\MSWR\mswr_handle_donate_form_submission' );

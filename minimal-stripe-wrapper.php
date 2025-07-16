@@ -2,7 +2,7 @@
 /**
  * Plugin Name: 			Minimal Stripe Wrapper
  * Description: 			A lightweight plugin for Stripe single payments.
- * Version: 					1.1.6
+ * Version: 					1.1.7
  * Requires at least:	6.2
  * Requires PHP:			7.0
  * Author: 						Jerry Stewart
@@ -56,6 +56,7 @@ register_activation_hook( __FILE__, function() {
 	Webworkz\MSWR\MSWR_Database::create_tables();
 });
 
+
 add_action( 'init', function() {
 
 	// register the gutenberg block	
@@ -67,17 +68,26 @@ add_action( 'init', function() {
 	// ensure object is created .. so form handler is registered
 	new MSWR_Donate_Form();
 	
+	if ( has_filter( 'mswr_initiate_stripe_payment' ) ) {
+    trigger_error(
+        'mswr_initiate_stripe_payment is now an action. Replace add_filter() with add_action().',
+        E_USER_NOTICE
+    );
+	}
+
 	// add a listener so Stripe can be initated by do_action( 'mswr_initiate_stripe_payment' .. etc
-	// use a filter instead of action so we can get error info...
-	add_filter( 'mswr_initiate_stripe_payment', function( $args ) use ( $plugin ) {
+	add_action( 'mswr_initiate_stripe_payment', function( $args ) use ( $plugin ) {
 		
 		try{		
-			//either a redirect url or a WP_Error
-			return $plugin->initiate_stripe_payment( $args );
+
+			$session = $plugin->initiate_stripe_payment( $args );
+			wp_redirect( esc_url( $session->url ) );
+			exit;
 
 		} catch( Exception $e ) {
 			
-			return new \WP_Error( 'Error initiating Stripe payment', $e->getMessage() );
+			// log the error and do nothing
+			mswr_error_log( 'Error initiating Stripe payment', $e->getMessage() );
 		}
 	});
 	
@@ -92,7 +102,6 @@ add_action( 'init', function() {
 	
 		return $status;
 	}, 10, 3 );		
-
 
 });
 

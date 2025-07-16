@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
+if ( !defined( 'MSWR_VERSION' ) )	define ( 'MSWR_VERSION', '1.1.7' );
+
 // The database prefix. used for db cleanup on uninstalling 
 if ( !defined( 'MSWR_ADMIN_PREFIX' ) )	define ( 'MSWR_ADMIN_PREFIX', 'mswr-' );
 

@@ -1,8 +1,8 @@
 === Minimal Stripe Wrapper ===
 Contributors: jerrystewart99
 Tags: stripe, membership, credit card, payment, donation
-Tested up to: 6.7
-Stable tag: 1.1.6
+Tested up to: 6.8
+Stable tag: 1.1.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -107,7 +107,7 @@ Example shortcode:
 
 
 
-= Method 4: Action hook =
+= Method 4: WP hook =
 
 A developer method.
 Use PHP from your code to fire a Wordpress 'action' which initiates a Stripe Checkout session with the specified Stripe arguments 
@@ -117,7 +117,7 @@ Action hook: `mswr_initiate_stripe_payment`
 Example:
 
 `$args = [ 'amount' => '12345' ];`
-`do_action( 'mswr_initiate_stripe_payment', $args );`
+`add_action( 'mswr_initiate_stripe_payment', $args );`
 ...
 
 == Hooks available in Minimal Stripe Wrapper ==
@@ -180,6 +180,10 @@ Simply deactivate and delete the plugin. It will clean up nicely and leave no tr
 6. Gutenberg Block Minimal Stripe Button
 
 == Changelog ==
+
+= 1.1.7 =
+Changed mswr_initiate_stripe_payment from a filter to an action to align with WordPress hook semantics. If you were using add_filter() on this hook, please update to add_action().
+Add support for Meta-Membership (yet to be released) plugin
 
 = 1.1.6 =
 Add Gutenberg block for button
