@@ -5,7 +5,6 @@
 
 namespace Webworkz\MSWR;
 
-//use Webworkz\MSWR\Admin\MSWR_Settings;
 
 if ( !defined( 'ABSPATH' ) ) {
     exit;

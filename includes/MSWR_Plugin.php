@@ -13,52 +13,20 @@ if ( !defined( 'ABSPATH' ) ) {
 
 use Stripe\Stripe;
 use Webworkz\MSWR\Admin\MSWR_Settings;
+use Webworkz\MSWR\Admin\MSWR_Stripe_Settings_Tab;
+use Webworkz\MSWR\Admin\MSWR_Transactions_Table;
+use Webworkz\MSWR\Admin\MSWR_Logs_Table;
 
-
-/*
-  intercept the cancelled url in order to update the transaction status
-  when Stripe redirects to the cancelled_url, it sends no webhook callbacks
-  interim solution. using a custom endpoint may be more robust and prevent a long url
-*/
-add_action( 'template_redirect', function() {
-
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	if ( isset( $_GET[ 'mswr_reason' ] ) && $_GET[ 'mswr_reason' ] === 'stripe-checkout-cancelled' ) {
-
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$session_id = isset( $_GET[ 'session_id' ] ) ? sanitize_text_field( wp_unslash( $_GET[ 'session_id' ] ) ) : '';
-
-		// Use the Stripe API to retrieve the session details .. provides validation of the session_id
-		\Stripe\Stripe::setApiKey( MSWR_Settings::get_stripe_secret_key() );
-		try {
-			$session = \Stripe\Checkout\Session::retrieve( $session_id );
-
-			// Ensure the session is valid and status is cancelled
-			if ( $session && $session->payment_status === 'unpaid' ) {
-				MSWR_Database::log_event( 'Stripe Checkout Cancelled', 'User navigated away from Stripe page', $session_id );
-				MSWR_Database::update_transaction( [ 'session_id' => $session_id, 'status' => 'cancelled' ] );
-			}
-		} 
-		catch ( Exception $e ) {
-			// Handle the error, possibly log it or show an error message
-			MSWR_Database::log_event( 'Stripe Checkout Error', 'Failed to retrieve session', $session_id );
-		}
-		
-		// remove the offending query args for a cleaner url
-		wp_safe_redirect( esc_url( remove_query_arg( [ 'mswr_reason', 'session_id' ] ) ) );
-		exit;	
-	}
-});
 
 class MSWR_Plugin {
 	
 	public function __construct() {
 
 		// initialise the Stripe API		
-		Stripe::setApiKey( MSWR_Settings::get_stripe_secret_key() ); // either live or test keys depending on settings test-mode
+		Stripe::setApiKey( MSWR_Stripe_Settings_Tab::get_stripe_secret_key() ); // either live or test keys depending on settings test-mode
 		
 		// Stripe debugging .. the default logger writes errors to debug.log (apparently)
-		if ( MSWR_Settings::is_debug() )
+		if ( MSWR_Stripe_Settings_Tab::is_debug() )
 			\Stripe\Stripe::setLogger( new \Stripe\Util\DefaultLogger() );		
 		
 		add_action( 'wp_enqueue_scripts', [ $this, 'enqueue_scripts' ] );
@@ -99,8 +67,121 @@ class MSWR_Plugin {
 				},
 			] );
 		});
+		
+		// Add the settings page to the admin menu
+		add_action( 'admin_menu', [ $this, 'add_settings_page' ] );
+
+		add_action( 'admin_enqueue_scripts', [ $this, 'admin_enqueue_scripts' ] );
+//		add_action( 'enqueue_block_editor_assets', [ $this, 'enqueue_stripe_payment_block_assets' ] );
+
+		// add a permalink warning on MSWR pages only		
+		add_action( 'admin_notices', function() {
+			
+			$screen = get_current_screen();
+	    if ( $screen && strpos( $screen->id, 'mswr') !== false ) { 
+			
+				if ( get_option( 'permalink_structure' ) === '' ) {
+
+					echo '<div class="notice notice-warning is-dismissible">';
+					echo '<p><strong>Warning:</strong> Your permalinks are set to "Plain". The Minimal Stripe Wrapper plugin may not receive webhook notifications from Stripe. Please update to a "Pretty" permalink structure for full functionality.</p>';
+					echo '</div>';
+				}
+			}
+			
+			// Issue a warning if the required Stripe API keys are missing
+			// test the API keys for the current live/test setting. ie. if you are using test mode, there is no need to enter 'live' keys'
+			if ( empty( MSWR_Stripe_Settings_Tab::get_stripe_public_key() ) 
+					|| empty( MSWR_Stripe_Settings_Tab::get_stripe_public_key() ) 
+					|| empty( MSWR_Stripe_Settings_Tab::get_stripe_webhook_secret_key() ) ) {
+				
+				echo '<div class="notice notice-error is-dismissible">';
+				echo '<p><strong>Error:</strong> Stripe payments are disabled because the Minimal Stripe Wrapper Stripe API keys are not set.</p>';
+				echo '</div>';
+			}
+			
+			// test that redirect URLs are not empty
+//			if ( empty( self::get_stripe_success_url() ) || empty( self::get_stripe_cancelled_url() ) ) {
+				
+//				echo '<div class="notice notice-warning is-dismissible">';
+//				echo '<p><strong>Warning:</strong>Stripe redirect URLs are not set up.</p>';
+//				echo '</div>';
+//			}
+			
+		});
+		
 
 	}
+	
+
+	public function add_settings_page() {
+
+		// cannot instantiate MSWR_Transactions_Table in __construct because it's too early, admin/template.php hasn't loaded yet and the WP_List_Table constructor fails
+		// must instantiate before 'render_transactions_page' because MSWR_Transactions_Table wants to add a hook for 'admin_head' which must happen before we render the table.
+//		$this->transactions_table = new MSWR_Transactions_Table();
+//		$this->logs_table = new MSWR_Logs_Table();
+
+		add_menu_page(
+			'Minimal Stripe Wrapper Options', // Page title
+			'Minimal Stripe',                 // Menu title
+			'manage_options',                 // Capability
+			'mswr-settings',									// Menu slug
+			[ MSWR_Settings::class, 'render' ],// Callback function
+			'dashicons-money-alt'        			// Icon
+		);
+
+		// Submenu: Setup (Same as the top-level page)
+		add_submenu_page(
+			'mswr-settings', 										// Parent slug (same as the top menu)
+			'Settings',                         // Page title
+			'Settings',                         // Menu title
+			'manage_options',                 	// Capability
+			'mswr-settings',										// Slug (same as top-level to keep it default)
+			[ MSWR_Settings::class, 'render' ] 	// Callback function
+		);
+
+		// Submenu: Transactions
+		add_submenu_page(
+			'mswr-settings',	// parent slug
+			'Transactions',												// Page title
+			'Transactions',												// Menu Title
+			'manage_options',											// Capability
+			'mswr-transactions',									// Slug 
+		[ self::class, 'render_transactions_page' ]
+		);
+
+		if( MSWR_Stripe_Settings_Tab::is_logging() ) {
+			// Submenu: Logs
+			add_submenu_page(
+				'mswr-settings',	// parent slug
+				'Logs',												// Page title
+				'Logs',												// Menu Title
+				'manage_options',							// Capability
+				'mswr-logs',									// Slug 
+			[ self::class, 'render_logs_page' ]
+			);
+		}
+	}
+	
+	public function admin_enqueue_scripts() {
+		
+		// some style for the Log Table tooltip
+		wp_enqueue_style(
+			'mswr-admin-style', 
+			MSWR_PLUGIN_URL . 'admin/css/mswr-admin-style.css', 
+			array(), 
+			mswr_get_file_ver( MSWR_PLUGIN_DIR . 'admin/css/mswr-admin-style.css' ), 	// cache busting
+		);
+
+		// modal script
+		wp_enqueue_script(
+			'mswr-admin-script', 
+			MSWR_PLUGIN_URL . 'admin/js/mswr-admin.js', 
+			array(), 
+			mswr_get_file_ver( MSWR_PLUGIN_DIR . 'admin/js/mswr-admin.js' ), 	// cache busting
+			true				// load in footer
+		);
+	}
+	
 	
 	
 	
@@ -114,9 +195,9 @@ class MSWR_Plugin {
 		
 		wp_enqueue_script(
 			'custom-rest-trigger', 
-			plugin_dir_url( __FILE__ ) . 'js/stripe-button-listener.js', 
+			MSWR_PLUGIN_URL . 'includes/js/stripe-button-listener.js', 
 			['jquery'], 
-			mswr_get_file_ver( plugin_dir_path( __FILE__ ) . 'js/stripe-button-listener.js' ), 	// cache busting
+			mswr_get_file_ver( MSWR_PLUGIN_DIR . 'includes/js/stripe-button-listener.js' ), 	// cache busting
 			true																										// load in footer
 		);
 
@@ -128,18 +209,51 @@ class MSWR_Plugin {
 		wp_localize_script( 'custom-rest-trigger', 'customRest', [
 			'nonce'   => $nonce,
 			'restUrl' => get_rest_url( null, 'minimal-stripe-wrapper/v1/create-checkout-session'),
-			'publicKey' => MSWR_Settings::get_stripe_public_key(),
+			'publicKey' => MSWR_Stripe_Settings_Tab::get_stripe_public_key(),
 		] );
 		
 		wp_enqueue_style(
 			'mswr-style', 
-			plugin_dir_url( __FILE__ ) . 'css/mswr-style.css', 
+			MSWR_PLUGIN_URL . 'includes/css/mswr-style.css', 
 			array(), 
-			mswr_get_file_ver( plugin_dir_path( __FILE__ ) . 'css/mswr-style.css' ), 	// cache busting
+			mswr_get_file_ver( MSWR_PLUGIN_DIR . 'includes/css/mswr-style.css' ), 	// cache busting
 		);
 		
 	}		
 	
+	
+
+
+	public static function render_logs_page() {
+
+		// doing it this way makes sure that the default ordering arrows on the column header are correct when the page is loaded with no specific ordering
+		// nonce not required on properties that don't modify data
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+    if ( empty( $_GET[ 'orderby' ] ) && empty( $_GET[ 'order' ] ) ) {
+        $_GET[ 'orderby' ] = 'created_at';
+        $_GET[ 'order' ] = 'desc';
+    }
+
+		$logs_table = new MSWR_Logs_table();
+		$logs_table->prepare_items();
+		$logs_table->display();
+	}
+
+	public static function render_transactions_page() {
+
+		// doing it this way makes sure that the default ordering arrows on the column header are correct when the page is loaded with no specific ordering
+		// nonce not required on properties that don't modify data
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+    if ( empty( $_GET[ 'orderby' ] ) && empty( $_GET[ 'order' ] ) ) {
+        $_GET['orderby'] = 'created_at';
+        $_GET['order'] = 'desc';
+    }
+
+		$transactions_table = new MSWR_Transactions_table();
+		$transactions_table->prepare_items();
+		$transactions_table->display();
+	}
+
 	
 
 	/**
@@ -150,7 +264,7 @@ class MSWR_Plugin {
 	 */
 	public function create_stripe_checkout_session( \WP_REST_Request $request ) {
 
-		MSWR_Database::log_event( 'MSWR invoked by REST request' );
+		mswr_log_event( 'MSWR invoked by REST request' );
 
 		// shortcode button encodes the atts in the html button element, extract them now
 		$json_params = $request->get_json_params();
@@ -175,7 +289,7 @@ class MSWR_Plugin {
     } 
     catch ( \Exception $e ) {
 
-			MSWR_Database::log_event( 'Stripe Error', $e->getMessage(), ( isset( $session ) ? $session->id : null ) );
+			mswr_log_event( 'Stripe Error', $e->getMessage(), ( isset( $session ) ? $session->id : null ) );
 			return new \WP_Error( 'stripe_error', 'Unable to create session: ' . $e->getMessage(), [ 'status' => 500 ] );
     }
   }
@@ -185,7 +299,7 @@ class MSWR_Plugin {
    */
   private function check_rate_limit() {
   	
-  	$rate_limit = MSWR_Settings::get_rate_limit();
+  	$rate_limit = MSWR_Stripe_Settings_Tab::get_rate_limit();
   	
   	if ( $rate_limit === 0 )
   		return true; // no limit
@@ -197,7 +311,7 @@ class MSWR_Plugin {
 		// a null value is a db error. so always return a 'fail'
 		if ( is_null( $request_count ) || $request_count >= $rate_limit ) {
 			
-			MSWR_Database::log_event( 'Rate Limit', "IP {$customer_ip} has been blocked by MSWR because it has exceeded the specified rate limit requests per hour: {$request_count} >= {$rate_limit}" );
+			mswr_log_event( 'Rate Limit', "IP {$customer_ip} has been blocked by MSWR because it has exceeded the specified rate limit requests per hour: {$request_count} >= {$rate_limit}" );
 			
 			do_action( 'mswr_rate_limit_exceeded', $customer_ip );
 
@@ -209,7 +323,7 @@ class MSWR_Plugin {
   
 	/*
 	 */
-	static function get_client_ip() {
+	public static function get_client_ip() {
 		
 		if ( isset( $_SERVER[ 'REMOTE_ADDR' ] ) && in_array( $_SERVER[ 'REMOTE_ADDR' ], [ '127.0.0.1', '::1' ] ) ) {
 			return 'localhost';
@@ -276,9 +390,9 @@ class MSWR_Plugin {
 			throw new \Exception( 'Unable to create Stripe session because rate limit exceeded', 429 ); 	// 429 = Too many requests
 		}
 	
-//			MSWR_Database::log_event( 'Initiate Stripe. args', $args  );
+//			mswr_log_event( 'Initiate Stripe. args', $args  );
 		
-		$sanitized_args = $this->sanitize_stripe_args( $args );
+		$sanitized_args = self::sanitize_stripe_args( $args );
 		
 //    error_log( 'sanitised args = ' . print_r( $sanitized_args, true ) );
 
@@ -293,8 +407,8 @@ class MSWR_Plugin {
 				    					'product' => 'Payment',
 				    					'quantity' => 1,
 				    					'email' => $email,
-				    					'success_url' => MSWR_Settings::get_stripe_success_url(),		
-				    					'cancelled_url' => MSWR_Settings::get_stripe_cancelled_url(),
+				    					'success_url' => MSWR_Stripe_Settings_Tab::get_stripe_success_url(),			// default values, may be overridden in $args
+				    					'cancelled_url' => MSWR_Stripe_Settings_Tab::get_stripe_cancelled_url(),	// default values, may be overridden in $args
 				    				];
 				    				
 //error_log( 'default args = ' . print_r( $default_args, true ) );				    				
@@ -327,30 +441,30 @@ class MSWR_Plugin {
 		 */
 		$filter_args = apply_filters( 'mswr_pre_stripe_checkout', $merged_args );
     
-//		MSWR_Database::log_event( 'Initiate Stripe. filtered args', $filter_args  );
+//		mswr_log_event( 'Initiate Stripe. filtered args', $filter_args  );
     
     if ( !is_array( $filter_args ) || count( $filter_args ) == 0 ) {
 			throw new \Exception( "Unable to create session. No args returned from filter: 'mswr_pre_stripe_checkout'", 500 );
     }
 
     // re-sanitize after filter
-		$filter_args = $this->sanitize_stripe_args( $filter_args );
+		$filter_args = self::sanitize_stripe_args( $filter_args );
 
 //error_log( 'filtered args = ' . print_r( $filter_args, true ) );
     
 		// use parameters as filtered, except that if the filter has removed them entirely, reinstate them with default required values.
-    $args = array_merge( $args, $filter_args );
+    $args = array_merge( $default_args, $filter_args );
     
 //error_log( 'final Stripe args = ' . print_r( $args, true ) );
     
     if ( !isset( $args[ 'amount' ] ) )	
     	throw new \Exception( 'No amount specified' );
     
-    $amount = $this->sanitize_amount( $args[ 'amount' ] );
+    $amount = self::sanitize_amount( $args[ 'amount' ] );
    	if ( $amount === false ) 
     	throw new \Exception( 'Invalid Amount. Must be > 0' );
    
-    $surcharge = MSWR_Settings::get_stripe_surcharge( $amount );
+    $surcharge = MSWR_Stripe_Settings_Tab::get_stripe_surcharge( $amount );
     
     $amount = (int)($amount + $surcharge);
     
@@ -402,7 +516,7 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 
 		$session = \Stripe\Checkout\Session::create( $stripe_args );
 		
-		MSWR_Database::log_event( 'Stripe session created', $stripe_args, $session->id );
+		mswr_log_event( 'Stripe session created', $stripe_args, $session->id );
 /*			
 	$valid_columns = [
 		'session_id' 				=> [ 'required' => true ], 
@@ -420,7 +534,7 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 
 		// add '(test)' to the gateway id. this will appear in the transactions table to identify test transactions
 		$gateway = 'stripe';
-		if ( !MSWR_Settings::is_gateway_live() )
+		if ( !MSWR_Stripe_Settings_Tab::is_gateway_live() )
 			$gateway .= ' (test)';
 		
 		$transaction_args = [ 
@@ -454,7 +568,7 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 
     } catch ( \Exception $e ) {
 
-			MSWR_Database::log_event( 'Stripe Error', $e->getMessage(), ( isset( $session ) ? $session->id : null ) );
+			mswr_log_event( 'Stripe Error', $e->getMessage(), ( isset( $session ) ? $session->id : null ) );
 
 //			if ( $via_api )
 //				throw $e;
@@ -481,7 +595,7 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 			$event = \Stripe\Webhook::constructEvent(
 				$body,
 				$signature,
-				MSWR_Settings::get_stripe_webhook_secret_key(),
+				MSWR_Stripe_Settings_Tab::get_stripe_webhook_secret_key(),
 			);
 			
 			return $event;			
@@ -491,7 +605,7 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 			mswr_error_log( 'Stripe API error in webhook handler', $e->getMessage() );
 			
 			// Signature verification failed
-			MSWR_Database::log_event( 'Stripe API error in webhook handler', $e->getMessage() );
+			mswr_log_event( 'Stripe API error in webhook handler', $e->getMessage() );
 			return false;
 		}
 	}
@@ -505,7 +619,7 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 		if ( !$event )
 			return new \WP_Error( 'invalid_signature', 'Invalid signature', [ 'status' => 400 ] );
 
-		MSWR_Database::log_event( "Processing Stripe {$event->data->object->object} webhook." );
+		mswr_log_event( "Processing Stripe {$event->data->object->object} webhook." );
 			
 		// convert Stripe event type from 'checkout.session.completed' to 'checkout_session_completed' so we can call action hooks...
 		$type = str_replace( '.', '_', $event->type );
@@ -681,7 +795,7 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 	
   /*
    */
-  private function sanitize_amount( $value ) {
+  public static function sanitize_amount( $value ) {
   	
 		$sanitized = filter_var( $value, FILTER_VALIDATE_INT, [ 'options' => [ 'min_range' => 1 ] ] );
 		return $sanitized !== false ? $sanitized : 0;
@@ -689,7 +803,7 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
   
   /*
    */
-  private function sanitize_url( $value ) {
+  public static function sanitize_url( $value ) {
     // Allow empty strings or validate URL.
     $sanitized_url = $value === '' ? '' : esc_url_raw( $value );
     
@@ -733,13 +847,13 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
   /* 
    * Checking and cleaning user-provided args
    */
-	private function sanitize_stripe_args( $args ) {
+	public static function sanitize_stripe_args( $args ) {
 
 		// Define allowed keys and their sanitization callbacks.
 		$allowed_keys = [
 
 			'amount' => function( $value ) {
-				return $this->sanitize_amount( $value );
+				return self::sanitize_amount( $value );
 			},
 
 			'currency' => function( $value ) {
@@ -754,7 +868,7 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 			},
 
 			'quantity' => function( $value ) {
-				return $this->sanitize_amount( $value );
+				return self::sanitize_amount( $value );
 			},
 			
 			'email' => function( $value ) {
@@ -763,11 +877,11 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 			},
 			
 			'success_url'    => function( $value ) {
-				return $this->sanitize_url( $value );
+				return self::sanitize_url( $value );
 			},
 			
 			'cancelled_url'    => function( $value ) {
-				return $this->sanitize_url( $value );
+				return self::sanitize_url( $value );
 			},
 		
       'css_classes'  => function( $value ) {

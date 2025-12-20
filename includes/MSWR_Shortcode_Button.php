@@ -82,7 +82,7 @@ class MSWR_Shortcode_Button {
 			// If the button doesn't have a data-params attribute, add it
 			if ( !$element->hasAttribute( 'data-params' ) && $data_params ) {
 
-//		    MSWR_Database::log_event( 'Shortcode Error: Missing attribute data-params in shortcode $html, inserting default data-params', json_encode( $data_params ) );
+//		    mswr_log_event( 'Shortcode Error: Missing attribute data-params in shortcode $html, inserting default data-params', json_encode( $data_params ) );
 				$element->setAttribute( 'data-params', $data_params );
 			}
 		}
@@ -157,12 +157,12 @@ class MSWR_Shortcode_Button {
 		
 		if ( !$html ) {
 
-	    MSWR_Database::log_event( 'Shortcode Error: Missing class "mswr-stripe-payment" in $html, resorting to default html.', esc_html( $default_html ) );
+	    mswr_log_event( 'Shortcode Error: Missing class "mswr-stripe-payment" in $html, resorting to default html.', esc_html( $default_html ) );
 			return $default_html;			
 		}
 		else {
 			
-	    MSWR_Database::log_event( 'HTML after filtering', esc_html( $html ) );
+	    mswr_log_event( 'HTML after filtering', esc_html( $html ) );
 			return $html;
 		}
 	}

@@ -10,7 +10,7 @@ if ( !defined( 'ABSPATH' ) ) {
     exit;
 }
 
-use Webworkz\MSWR\Admin\MSWR_Settings;
+use Webworkz\MSWR\Admin\MSWR_Stripe_Settings_Tab;
 
 // weirdly dirname( __DIR__ ) gives the directory path of the dir ONE LEVEL UP from the current file
 require_once dirname( __DIR__ ) . '/constants.php';
@@ -31,7 +31,7 @@ class MSWR_Database {
 			'payment_method'		=> "VARCHAR(50) NULL",
 			'customer_email'		=> "VARCHAR(255) NOT NULL",
 			'customer_ip'				=> "VARCHAR(45) NOT NULL DEFAULT ''",
-			'user_meta' 				=> "VARCHAR(255) NULL",
+			'user_meta' 				=> "TEXT NULL",
 			'created_at'				=> "DATETIME NOT NULL",
 			'updated_at' 				=> "DATETIME NOT NULL",
 		],
@@ -105,7 +105,7 @@ class MSWR_Database {
 		if ( $wpdb->last_error )
 			mswr_error_log( "MSWR table installation error: {$table_name}" . $wpdb->last_error );
 		else {
-			MSWR_Database::log_event( 'MSWR table created', $table_name );
+			mswr_log_event( 'MSWR table created', $table_name );
 		}
 	}
 	
@@ -241,7 +241,7 @@ class MSWR_Database {
 
 		$args = self::sanitize_and_filter_columns( $args, $valid_columns );
 		
-		error_log( 'insert transaction args = ' . print_r( $args, true ) );
+//error_log( 'insert transaction args = ' . print_r( $args, true ) );
 
 		// proper sanitization occurs in sanitize_and_filter_columns()
 		
@@ -313,6 +313,7 @@ class MSWR_Database {
 	 */
 	private static function sanitize_and_filter_columns( array $args, array $valid_columns ) {
 	
+//error_log( 'sanitize args = ' . print_r( $args, true ) . ', valid = ' . print_r( $valid_columns, true ) );	
 		$filtered = [];
 
 		foreach ( $valid_columns as $column => $definition ) {
@@ -344,6 +345,7 @@ class MSWR_Database {
 				);		
 			}
 		}
+//error_log( 'sanitize args filtered = ' . print_r( $filtered, true ) );
 		return $filtered;
 	}
 
@@ -364,9 +366,6 @@ class MSWR_Database {
 	 */
 	public static function log_event( $title, $data = null, $session_id = null  ) {
 		global $wpdb;
-		
-		if ( !MSWR_Settings::is_logging() )
-			return;
 		
 		$table_name = $wpdb->prefix . MSWR_LOGS_TABLE;
 
@@ -425,7 +424,7 @@ class MSWR_Database {
 		global $wpdb;
 
 		// Get retention period from the options table (default to 30 days if not set)
-		$log_retention = (int)MSWR_Settings::get_log_retention();
+		$log_retention = (int)MSWR_Stripe_Settings_Tab::get_log_retention();
 
 		// If retention is 0 (user wants to keep all logs), exit early
 		if ( $log_retention === 0 ) {

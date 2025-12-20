@@ -1,8 +1,8 @@
 === Minimal Stripe Wrapper ===
 Contributors: jerrystewart99
 Tags: stripe, membership, credit card, payment, donation
-Tested up to: 6.8
-Stable tag: 1.1.7
+Tested up to: 6.9
+Stable tag: 1.1.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -44,7 +44,7 @@ Please visit the full [Plugin Documentation](https://plugins.webworkz.nz) page.
 
 == External services ==
 
-This plugin connects to a the Stripe API in order to initiate a Stripe Checkout session and to receive a Webhook response.
+This plugin connects to the Stripe API in order to initiate a Stripe Checkout session and to receive a Webhook response.
 
 You may specify what information is supplied to Stripe. 
 
@@ -180,6 +180,11 @@ Simply deactivate and delete the plugin. It will clean up nicely and leave no tr
 6. Gutenberg Block Minimal Stripe Button
 
 == Changelog ==
+
+= 1.1.8 =
+Added DB upgrader to facilitate a schema change in mswr_transactions table: Change user_meta from varchar(255) to TEXT.
+Tabulate Settings page to permit inclusion of further gateways. (This to accomodate the meta-poli-payments plugin for POLi Payments -- NZ banking only)
+Minor changes for code robustness
 
 = 1.1.7 =
 Changed mswr_initiate_stripe_payment from a filter to an action to align with WordPress hook semantics. If you were using add_filter() on this hook, please update to add_action().

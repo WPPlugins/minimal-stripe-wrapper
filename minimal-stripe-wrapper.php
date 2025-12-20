@@ -2,7 +2,7 @@
 /**
  * Plugin Name: 			Minimal Stripe Wrapper
  * Description: 			A lightweight plugin for Stripe single payments.
- * Version: 					1.1.7
+ * Version: 					1.1.8
  * Requires at least:	6.2
  * Requires PHP:			7.0
  * Author: 						Jerry Stewart
@@ -48,13 +48,67 @@ if ( file_exists( __DIR__ . '/vendor/autoload.php' ) ) {
 use Webworkz\MSWR\MSWR_Plugin;
 use Webworkz\MSWR\MSWR_Shortcode_Button;
 use Webworkz\MSWR\MSWR_Donate_Form;
+use Webworkz\MSWR\Admin\MSWR_Stripe_Settings_Tab;
 use Webworkz\MSWR\Admin\MSWR_Settings;
 use Webworkz\MSWR\MSWR_Database;
+use Webworkz\MSWR\MSWR_Installer;
+
+
+if ( !defined( 'MSWR_PLUGIN_DIR' ) ) define( 'MSWR_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
+if ( !defined( 'MSWR_PLUGIN_URL' ) ) define( 'MSWR_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
+
 
 register_activation_hook( __FILE__, function() {
 	
 	Webworkz\MSWR\MSWR_Database::create_tables();
 });
+
+
+/*
+  intercept the cancelled url in order to update the transaction status
+  when Stripe redirects to the cancelled_url, it sends no webhook callbacks
+  interim solution. using a custom endpoint may be more robust and prevent a long url
+*/
+add_action( 'template_redirect', function() {
+
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( isset( $_GET[ 'mswr_reason' ] ) && $_GET[ 'mswr_reason' ] === 'stripe-checkout-cancelled' ) {
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$session_id = isset( $_GET[ 'session_id' ] ) ? sanitize_text_field( wp_unslash( $_GET[ 'session_id' ] ) ) : '';
+
+		// Use the Stripe API to retrieve the session details .. provides validation of the session_id
+		\Stripe\Stripe::setApiKey( MSWR_Stripe_Settings_Tab::get_stripe_secret_key() );
+		try {
+			$session = \Stripe\Checkout\Session::retrieve( $session_id );
+
+			// Ensure the session is valid and status is cancelled
+			if ( $session && $session->payment_status === 'unpaid' ) {
+				mswr_log_event( 'Stripe Checkout Cancelled', 'User navigated away from Stripe page', $session_id );
+				$transaction = MSWR_Database::update_transaction( [ 'session_id' => $session_id, 'status' => 'cancelled' ] );
+				
+				if ( $transaction ) {
+					/*
+					 * The Stripe checkout has been cancelled by the user. 
+					 * Probably as a result of pressing the back button
+					 */
+					do_action( 'mswr_transaction_complete', $transaction );
+				}
+			}
+		} 
+		catch ( Exception $e ) {
+			// Handle the error, possibly log it or show an error message
+			mswr_log_event( 'Stripe Checkout Error', 'Failed to retrieve session', $session_id );
+		}
+		
+		// remove the offending query args for a cleaner url
+		wp_safe_redirect( esc_url( remove_query_arg( [ 'mswr_reason', 'session_id' ] ) ) );
+		exit;	
+	}
+});
+
+// do DB upgrades
+add_action( 'plugins_loaded', [ MSWR_Installer::class, 'maybe_upgrade' ] );
 
 
 add_action( 'init', function() {
@@ -64,7 +118,9 @@ add_action( 'init', function() {
 
 	// always create instances on startup
 	$plugin = new MSWR_Plugin();
-	new MSWR_Settings();
+	
+	MSWR_Settings::init();
+	
 	// ensure object is created .. so form handler is registered
 	new MSWR_Donate_Form();
 	
@@ -170,12 +226,20 @@ if ( !function_exists( 'mswr_get_file_ver' ) ) {
 	}
 }
 
+function mswr_log_event( $title, $data = null, $session_id = null ): void {
+	
+	if ( !MSWR_Stripe_Settings_Tab::is_logging() )
+		return;
+	
+	MSWR_Database::log_event( $title, $data, $session_id );
+}
+
 /* 
  * Log helper - Output to debug.log if debug option enabled (and debug is enabled in config.php)
  */
 function mswr_error_log( $label, $arg = '' ) {
 
-	if ( MSWR_Settings::is_debug() )	{
+	if ( MSWR_Stripe_Settings_Tab::is_debug() )	{
 		
 		$output = ( is_string( $label ) ? $label : '' );
 		$output .= ': ';
