@@ -92,7 +92,7 @@ class MSWR_Stripe_Settings_Tab {
 					<hr>					
 					
 					<h2>Stripe Webhook Endpoint</h2>
-					<p>Copy this to create endpoints in your Stripe dashboard:</p>
+					<p>Click to copy this link and use it to create endpoints in your Stripe dashboard:</p>
 					<div class="mswr-copy-container">
 				    <span class="mswr-copy-text"><?php echo esc_url( home_url( '/wp-json/minimal-stripe-wrapper/v1/stripe-webhook' ) ); ?></span>
 				    <span class="mswr-copy-tooltip">Click to copy</span>

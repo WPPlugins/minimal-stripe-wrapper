@@ -618,6 +618,8 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 		$event = $this->get_stripe_webhook_event( $request );
 		if ( !$event )
 			return new \WP_Error( 'invalid_signature', 'Invalid signature', [ 'status' => 400 ] );
+			
+//error_log( 'stripe event = ' . print_r( $event, true ) );			
 
 		mswr_log_event( "Processing Stripe {$event->data->object->object} webhook." );
 			
@@ -636,6 +638,7 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 		do_action( "mswr_{$type}", $event );
 
 		$event_type = $this->parseEventType( $event->type );
+//error_log( 'raw stripe event_type= ' . print_r( $event_type, true ) );		
 
 		// payment_intent event
 		if ( $event_type[ 'category' ] === 'payment_intent' )	{
@@ -647,6 +650,7 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 				'payment_intent' => $payment_intent_id,
 				'limit' => 1,
 			] );
+//error_log( 'sessions = ' . print_r( $sessions, true ) );			
 
 			if ( !empty( $sessions->data ) )
 				$args[ 'session_id' ] = $sessions->data[ 0 ]->id;
@@ -665,25 +669,39 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 		}
 		// checkout.session event
 		else if ( $event_type[ 'category' ] === 'checkout.session' ) {
-			
-			$args[ 'session_id' ] = $event->data->object->id;
 
 			if ( $event_type[ 'subtype' ] === 'completed' ) {
-				
-				// do nothing.. we will wait for the payment_intent to signify a successful payment
-				// $args will not be set, transaction will not be updated.
-			}
-			else { // checkout.session is not 'completed', update the status accordingly.. there will likely be no payment_intent following
 
-				$args[ 'status' ] = $event_type[ 'subtype' ];				
+				// Intentionally do nothing here.
+				//
+				// checkout.session.completed fires when the customer completes the Stripe
+				// Checkout flow, but does not guarantee funds have been captured.
+				// We wait for payment_intent.succeeded to confirm actual payment.
+				//
+				// $args is deliberately left unset here so that update_transaction() and
+				// mswr_transaction_complete are not triggered prematurely.
+				//
+				// Bug fix: (v1.1.9) session_id is now assigned only in the non-completed branch
+				// (below) to prevent $args from being partially set and falling through
+				// to the isset( $args ) block with a stale 'pending' status.
+
+			} 
+			else {
+
+				// checkout.session expired, cancelled etc — update status accordingly.
+				// There will likely be no payment_intent event following.
+				$args[ 'session_id' ] = $event->data->object->id;
+				$args[ 'status' ]     = $event_type[ 'subtype' ];
 			}
-		}
+		}		
 
 		if ( isset( $args ) ) {
 			// update_transaction returns the entire transaction data
+//error_log( 'updating db transaction with args: ' . print_r( $args, true ) );			
 			$transaction = MSWR_Database::update_transaction( $args );
 			
 			if ( $transaction ) {
+//error_log( 'stripe transaction from callback ' . print_r( $transaction, true ) );				
 				do_action( 'mswr_transaction_complete', $transaction );
 			}
 		}			

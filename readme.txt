@@ -1,8 +1,8 @@
 === Minimal Stripe Wrapper ===
 Contributors: jerrystewart99
 Tags: stripe, membership, credit card, payment, donation
-Tested up to: 6.9
-Stable tag: 1.1.8
+Tested up to: 7.0
+Stable tag: 1.1.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -180,6 +180,14 @@ Simply deactivate and delete the plugin. It will clean up nicely and leave no tr
 6. Gutenberg Block Minimal Stripe Button
 
 == Changelog ==
+
+= 1.1.9 =
+Tested up to 7.0
+* Bug fix: The mswr_transaction_complete action was being fired incorrectly for
+  checkout.session.completed events due to $args['session_id'] being set before
+  the completed subtype check, causing a spurious transaction update with status
+  'pending'. Fixed by moving the session_id assignment inside the non-completed
+  branch only, so completed events leave $args unset as originally intended.
 
 = 1.1.8 =
 Added DB upgrader to facilitate a schema change in mswr_transactions table: Change user_meta from varchar(255) to TEXT.
