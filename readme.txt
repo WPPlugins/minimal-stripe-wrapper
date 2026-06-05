@@ -2,7 +2,7 @@
 Contributors: jerrystewart99
 Tags: stripe, membership, credit card, payment, donation
 Tested up to: 7.0
-Stable tag: 1.1.9
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -181,9 +181,17 @@ Simply deactivate and delete the plugin. It will clean up nicely and leave no tr
 
 == Changelog ==
 
-= 1.1.9 =
+= 1.2.0 =
 Tested up to 7.0
-* Bug fix: The mswr_transaction_complete action was being fired incorrectly for
+* Improved: CSV export on the Transactions screen is now more robust and produces cleaner output.
+* Improved: Hardened database queries and admin actions for the WordPress.org Plugin Check standards.
+* Improved: Currency handling normalised across all payment entry points.
+* Security: Additional input validation and output escaping throughout.
+* Fixed: Minor display and form-handling issues on the donation form.
+* Fixed: Database upgrade routine now tracks versions reliably.
+
+= 1.1.9 =
+* Fixed: The mswr_transaction_complete action was being fired incorrectly for
   checkout.session.completed events due to $args['session_id'] being set before
   the completed subtype check, causing a spurious transaction update with status
   'pending'. Fixed by moving the session_id assignment inside the non-completed

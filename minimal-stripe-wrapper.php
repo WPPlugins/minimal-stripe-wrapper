@@ -2,7 +2,7 @@
 /**
  * Plugin Name: 			Minimal Stripe Wrapper
  * Description: 			A lightweight plugin for Stripe single payments.
- * Version: 					1.1.9
+ * Version: 					1.2.0
  * Requires at least:	6.2
  * Requires PHP:			7.0
  * Author: 						Jerry Stewart
@@ -52,6 +52,7 @@ use Webworkz\MSWR\Admin\MSWR_Stripe_Settings_Tab;
 use Webworkz\MSWR\Admin\MSWR_Settings;
 use Webworkz\MSWR\MSWR_Database;
 use Webworkz\MSWR\MSWR_Installer;
+use Webworkz\MSWR\Admin\MSWR_Transactions_Table;
 
 
 if ( !defined( 'MSWR_PLUGIN_DIR' ) ) define( 'MSWR_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
@@ -108,7 +109,11 @@ add_action( 'template_redirect', function() {
 });
 
 // do DB upgrades
-add_action( 'plugins_loaded', [ MSWR_Installer::class, 'maybe_upgrade' ] );
+add_action( 'plugins_loaded', function() {
+	
+	MSWR_Installer::maybe_upgrade();
+	MSWR_Transactions_Table::plugins_loaded();
+} );
 
 
 add_action( 'init', function() {
@@ -125,10 +130,7 @@ add_action( 'init', function() {
 	new MSWR_Donate_Form();
 	
 	if ( has_filter( 'mswr_initiate_stripe_payment' ) ) {
-    trigger_error(
-        'mswr_initiate_stripe_payment is now an action. Replace add_filter() with add_action().',
-        E_USER_NOTICE
-    );
+		_deprecated_hook( 'mswr_initiate_stripe_payment (as filter)', '1.1.0', 'mswr_initiate_stripe_payment (as action)' );		
 	}
 
 	// add a listener so Stripe can be initated by do_action( 'mswr_initiate_stripe_payment' .. etc
@@ -137,6 +139,7 @@ add_action( 'init', function() {
 		try{		
 
 			$session = $plugin->initiate_stripe_payment( $args );
+		// phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- External redirect to Stripe Checkout; wp_safe_redirect would block the off-site host.	
 			wp_redirect( esc_url( $session->url ) );
 			exit;
 
@@ -158,6 +161,52 @@ add_action( 'init', function() {
 	
 		return $status;
 	}, 10, 3 );		
+	
+
+	// --------------Code for testing MSWR -----------------------
+
+	//* *** REMOVE FOR PRODUCTION ***
+
+	// For testing the API route for Stripe payment (logged in user, no nopriv)
+	add_action( 'admin_post_test_stripe_payment', function() {
+
+		$plugin = new Webworkz\MSWR\MSWR_Plugin();		
+		error_log( 'making simulated API call' );
+		
+		try {
+			$session = $plugin->initiate_stripe_payment( [ 'amount' => '12345', 'user_meta' => 'API call test', 'email' => 'a.testing@gmail.com' ] );	
+
+			// redirect to Stripe Checkout URL
+			wp_redirect( $session->url );
+			exit;
+		}
+		catch( \Throwable $e ) {
+			
+			error_log( 'exception in initiate_stripe_payment: ' . $e->getMessage() );
+			exit;
+		}
+	} );
+
+	// For testing the API do_action route for Stripe payment (logged in user, no nopriv)
+	add_action( 'admin_post_test_hook_stripe_payment', function() {
+
+		$plugin = new Webworkz\MSWR\MSWR_Plugin();		
+		error_log( 'making simulated action call' );
+
+		try {
+			$session = $plugin->initiate_stripe_payment( [ 'amount' => '45678', 'user_meta' => 'do_action call test', 'email' => 'b.testing@gmail.com' ] );	
+			// redirect to Stripe Checkout URL
+			wp_redirect( $session->url );
+			exit;
+		}
+		catch( \Throwable $e ) {
+			
+			error_log( 'exception in initiate_stripe_payment: ' . $e->getMessage() );
+			exit;
+		}
+	} );	
+	
+//*/
 
 });
 
@@ -247,7 +296,8 @@ function mswr_error_log( $label, $arg = '' ) {
 			$output .= $arg;
 		
 		$output .= json_encode( $arg );
-		
+
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Gated behind is_debug() admin setting; intentional opt-in diagnostic logging.
 		error_log( $output );
 	}
 }

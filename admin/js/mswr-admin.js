@@ -51,6 +51,15 @@ function mswr_showModal( event, content, modalWidth = 500, modalHeight = 500 ) {
 
 document.addEventListener( "DOMContentLoaded", function () {
 
+	// reveal log content in modal
+	document.querySelectorAll( ".mswr-reveal" ).forEach( el => {
+
+		el.addEventListener( "click", function ( event ) {
+
+			mswr_showModal( event, this.dataset.content );
+		});
+	});
+
   // Close when clicking outside the modal (on the overlay)
   overlay = document.getElementById( "mswr-modal-overlay" );
   if ( overlay ) {

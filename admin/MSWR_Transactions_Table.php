@@ -17,6 +17,97 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
   require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
 
 	class MSWR_Transactions_Table extends \WP_List_Table {
+		
+		public static function plugins_loaded(): void {
+
+			// CSV download routed through admin-post.php so it never hits the
+			// list-table page render (avoids the bulk-action nonce collision).
+			add_action( 'admin_post_mswr_download_csv', [ self::class, 'handle_download_csv' ] );
+		}
+
+		public static function handle_download_csv(): void {
+
+			if ( ! current_user_can( 'manage_options' ) ) {
+				wp_die( 'Restricted access.' );
+			}
+
+			if ( ! isset( $_GET[ '_wpnonce' ] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET[ '_wpnonce' ] ) ), 'mswr_download_csv' ) ) {
+				wp_die( 'Security check failed' );
+			}
+
+			// JMS 9/6/25 - filename changed so that date appears first so directory listing will appear chronologically 
+			$filename = gmdate( 'Ymd-His' ) . '_mswr_transactions' . '.csv';
+
+			// Initialize the filesystem
+			global $wp_filesystem;
+			if ( empty( $wp_filesystem ) ) {
+				require_once( ABSPATH . 'wp-admin/includes/file.php' );
+				WP_Filesystem();
+			}
+
+			// Define your headers
+			header( 'Content-Type: text/csv; charset=UTF-8' );
+			header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $filename ) . '"' );
+
+			// Create a temporary file for output - WP best practice
+			$temp_file = wp_tempnam( $filename );
+			if ( false === $temp_file ) {
+				wp_die( 'Failed to create temporary file for CSV download' );
+			}
+
+			// Column keys, minus the checkbox col. Static method, so use an instance for get_columns().
+			$instance = new self();
+			$columns = array_keys( array_diff_key( $instance->get_columns(), [ 'cb' => '' ] ) );
+			$csv_content = '';
+
+			// Fetch data from your table
+			$query_args = [ 'orderby' => 'created_at DESC' ];
+			$rows = MSWR_Database::get_transactions( $query_args );
+
+			/*
+			 * neutralize spreadsheet formula injection + RFC-4180 quoting
+			 */
+			$escape_csv = function ( $field ) {
+
+				$field = (string) $field;
+				if ( $field !== '' && strpbrk( $field[0], "=+-@\t\r" ) !== false ) {
+					$field = "'" . $field;
+				}
+
+				// RFC-4180 quoting: wrap in quotes, double any internal quotes
+				return '"' . str_replace( '"', '""', $field ) . '"';
+			};
+
+			// header row
+			$csv_content .= implode( ',', array_map( $escape_csv, $columns ) ) . "\n";
+
+			// Output CSV rows
+			foreach ( $rows as $row ) {
+
+				// Re-order the columns to match the admin table (not the database)
+				$line = [];
+				foreach ( $columns as $column ) {
+					$line[] = $escape_csv( isset( $row[ $column ] ) ? $row[ $column ] : '' );
+				}
+
+				$csv_content .= implode( ',', $line ) . "\n";
+			}
+
+			// Write content to the temporary file using WP_Filesystem
+			$wp_filesystem->put_contents( $temp_file, $csv_content, FS_CHMOD_FILE );
+
+			// Read the content and output it
+			$file_contents = $wp_filesystem->get_contents( $temp_file );
+			
+			// CSV is a file download, not HTML — output raw. esc_html would entity-encode the quotes.
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CSV file stream, not HTML context; content is RFC-4180 quoted and formula-escaped above.
+			echo $file_contents;			
+
+			// Delete the temporary file
+			$wp_filesystem->delete( $temp_file );
+
+			exit;
+		}
 
 		public function __construct() {
 
@@ -83,71 +174,6 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 				return $settings;
 			}, 10, 2 );
 	
-			// handle the download-csv action
-			add_action( 'admin_init', function () {
-
-				if ( isset( $_GET[ 'action' ] ) && sanitize_text_field( wp_unslash( $_GET['action'] ) ) === 'mswr_download_csv' ) {
-
-					if ( !isset( $_GET[ '_wpnonce' ] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET[ '_wpnonce' ] ) ), 'mswr_download_csv' ) ) {
-						wp_die( 'Security check failed' );
-					}
-		
-					// JMS 9/6/25 - filename changed so that date appears first so directory listing will appear chronologically 
-					$filename = gmdate( 'Ymd-His' ) . '_mswr_transactions' . '.csv';
-
-					// Initialize the filesystem
-					global $wp_filesystem;
-					if ( empty( $wp_filesystem ) ) {
-						require_once( ABSPATH . 'wp-admin/includes/file.php' );
-						WP_Filesystem();
-					}
-
-					// Define your headers
-					header( 'Content-Type: text/csv; charset=UTF-8' );
-					header( 'Content-Disposition: attachment; filename="' . sanitize_file_name( $filename ) . '"' );
-
-					// Create a temporary file for output - WP best practice
-					$temp_file = wp_tempnam( $filename );
-					if ( false === $temp_file ) {
-						wp_die( 'Failed to create temporary file for CSV download' );
-					}
-
-					// Prepare CSV content
-					$columns = array_keys( array_diff_key( $this->get_columns(), ['cb' => ''] ) );
-					$csv_content = '';
-
-					// Output CSV column headers
-					$csv_content .= implode( ',', $columns ) . "\n";
-
-					// Fetch data from your table
-					$query_args = [ 'orderby' => 'created_at DESC' ];
-					$rows = MSWR_Database::get_transactions( $query_args );
-
-					// Output CSV rows
-					foreach ( $rows as $row ) {
-
-						// Re-order the columns to match the admin table (not the database)
-						$line = [];
-						foreach ( $columns as $column ) {
-							$line[] = isset( $row[ $column ] ) ? $row[ $column ] : '';
-						}
-
-						$csv_content .= implode( ',', $line ) . "\n";
-					}
-
-					// Write content to the temporary file using WP_Filesystem
-					$wp_filesystem->put_contents( $temp_file, $csv_content, FS_CHMOD_FILE );
-
-					// Read the content and output it
-					$file_contents = $wp_filesystem->get_contents( $temp_file );
-					echo esc_html( $file_contents );		// escape the contents to satisfy phpcs.. not strictly necessary here!
-
-					// Delete the temporary file
-					$wp_filesystem->delete( $temp_file );
-
-					exit;
-				}
-			});
 		}
 
 		/*
@@ -162,12 +188,11 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 				// it should always be set, but lets keep phpcs happy
 				if ( !isset( $_REQUEST[ 'page' ] ) )
 					return;
-					
+
 				$download_url = add_query_arg( [
-					'page'      => isset( $_REQUEST[ 'page' ] ) ? sanitize_text_field( wp_unslash( $_REQUEST[ 'page' ] ) ) : '',
 					'action'    => 'mswr_download_csv',
 					'_wpnonce'  => wp_create_nonce( 'mswr_download_csv' )
-				], admin_url( 'admin.php' ) );
+				], admin_url( 'admin-post.php' ) );
 
 				// JMS 9/6/25 : float added to make sure button appears on the left of the screen even with pagination active
 				// phpcs:enable WordPress.Security.NonceVerification.Recommended
@@ -261,7 +286,7 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 
 				default:
 					mswr_error_log( 'Unknown column in transaction table ', $column_name );
-				  return json_encode( $item ); // For debugging unknown columns
+				  return esc_html( json_encode( $item ) ); // For debugging unknown columns
 			}
 		}
 		
@@ -371,7 +396,7 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 						if ( isset( $_REQUEST[ 'transaction_id' ] ) ) {
 							MSWR_Database::delete_transactions( [ 'transaction_id' => absint( wp_unslash( $_REQUEST[ 'transaction_id' ] ) ) ] );	// delete a single row
 						}
-						wp_redirect( wp_get_referer() );
+						wp_safe_redirect( wp_get_referer() );
 						exit;
 												
 					case 'bulk-delete':
@@ -379,7 +404,7 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 			        $transaction_ids = array_map( 'absint', wp_unslash( $_REQUEST[ 'id' ] ) );
 							MSWR_Database::delete_transactions( $transaction_ids );	// delete multiple rows
 						}
-						wp_redirect( wp_get_referer() );
+						wp_safe_redirect( wp_get_referer() );
 						exit;
 				}
 			}

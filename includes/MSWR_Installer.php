@@ -38,7 +38,7 @@ class MSWR_Installer {
 				
 				call_user_func( $callback );
 				$installed = $version;
-				update_option( 'mswr_db_version', $installed );
+				update_option( self::VERSION_KEY, $installed );
 			}
 		}
 
@@ -56,10 +56,8 @@ class MSWR_Installer {
 		global $wpdb;
 		$table_name = $wpdb->prefix . MSWR_TRANSACTIONS_TABLE;
 
-		$column = $wpdb->get_row(
-			$wpdb->prepare( "SHOW COLUMNS FROM {$table_name} LIKE %s", 'user_meta' ),
-			ARRAY_A
-		);
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Table name is $wpdb->prefix + hardcoded constant; LIKE value bound via %s. Migration check, not cacheable.
+		$column = $wpdb->get_row(	$wpdb->prepare( "SHOW COLUMNS FROM {$table_name} LIKE %s", 'user_meta' ),	ARRAY_A	);
 
 		if ( !$column ) {
 			return; // column not found, nothing to do
@@ -67,8 +65,12 @@ class MSWR_Installer {
 
 		// Only alter if not already TEXT-ish
 		if ( stripos( $column[ 'Type' ], 'text' ) === false ) {
-			$alter_sql = "ALTER TABLE {$table_name} MODIFY user_meta TEXT NULL";
-			$wpdb->query( $alter_sql );
+
+			$table_name = esc_sql( $wpdb->prefix . MSWR_TRANSACTIONS_TABLE );
+
+			// Table name is built from $wpdb->prefix and a hardcoded constant; no user input. Schema change cannot be parameterised.
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Table name is prefix+constant; no user input. Schema change cannot be parameterised; one-time migration, not cacheable.
+			$wpdb->query( "ALTER TABLE {$table_name} MODIFY user_meta TEXT NULL" );
 
 			if ( !empty( $wpdb->last_error ) ) {
 				mswr_error_log( 'MSWR DB migration', ' 1.1.0 error: ' . $wpdb->last_error );

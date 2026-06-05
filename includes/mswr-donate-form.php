@@ -48,6 +48,9 @@ use Webworkz\MSWR\MSWR_Donate_Form;
 
 add_action( 'init', function() {
 	
+	if ( !function_exists( 'is_plugin_active' ) ) 
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		
 	if ( !is_plugin_active( 'minimal-stripe-wrapper/minimal-stripe-wrapper.php' )) {
 		add_action( 'admin_notices', function() {
 	
@@ -65,7 +68,7 @@ add_action( 'wp_enqueue_scripts', function() {
 		'mswr-donate-style', 
 		plugin_dir_url( __FILE__ ) . 'includes/css/mswr-donate-style.css', 
 		array(), 
-		mswr_get_file_ver( plugin_dir_path( __FILE__ ) . 'includes/css/mswr-donate-style.css' ), 	// cache busting
+		mswr_get_file_ver( plugin_dir_path( __FILE__ ) . 'includes/css/mswr-donate-style.css' ) 	// cache busting
 	);
 	
 });

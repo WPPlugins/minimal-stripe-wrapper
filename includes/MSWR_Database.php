@@ -98,8 +98,8 @@ class MSWR_Database {
 //		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 //		dbDelta( $sql );
 
-		// prepare not valid for CREATE TABLE statement		
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		// prepare not valid for CREATE TABLE statement; $sql built from static table definitions, no user input. Schema setup on activation, not cacheable.
+		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		$wpdb->query( $sql );		
 
 		if ( $wpdb->last_error )
@@ -188,7 +188,7 @@ class MSWR_Database {
 		// Create placeholders for each ID (e.g., "%d, %d, %d")
 		$placeholders = implode( ', ', array_fill( 0, count( $ids_to_delete ), '%d' ) );
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare		
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $placeholders is a %d-only token string; values are intval-cast and bound via prepare. Custom table, admin delete action, not cacheable.
 		$wpdb->query( $wpdb->prepare( "DELETE FROM $table_name WHERE transaction_id IN ($placeholders)", ...array_values( $ids_to_delete ) ) );
 	}
 	
@@ -201,7 +201,7 @@ class MSWR_Database {
 		
 		$table_name = $wpdb->prefix . MSWR_TRANSACTIONS_TABLE;
 		
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		return $wpdb->get_var( $wpdb->prepare( 
 			"SELECT COUNT(*) FROM $table_name 
 			WHERE customer_ip IS NOT NULL 
@@ -245,6 +245,7 @@ class MSWR_Database {
 
 		// proper sanitization occurs in sanitize_and_filter_columns()
 		
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table insert; data sanitized in sanitize_and_filter_columns(). Write op, not cacheable.
 		$result = $wpdb->insert(
 			$table_name,
 			$args
@@ -283,6 +284,7 @@ class MSWR_Database {
 		$where = [ 'session_id' => $args[ 'session_id' ] ];
 
 		// Attempt to update the transaction.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table update; data sanitized in sanitize_and_filter_columns(). Write op, not cacheable.
 		$result = $wpdb->update( 
 			$table_name, 
 			$args, 
@@ -297,7 +299,7 @@ class MSWR_Database {
 		
 		$where_clause = implode( ' AND ', array_map( fn( $key ) => "$key = %s", array_keys( $where ) ) );
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where_clause keys are hardcoded; values bound via prepare. Custom table read-after-write, not cacheable.
 		$transaction = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM $table_name WHERE $where_clause", array_values( $where ) ),	ARRAY_A );
 		
 		if ( isset( $transaction[ 'user_meta' ] ) )
@@ -376,6 +378,7 @@ class MSWR_Database {
 			'created_at'	=> gmdate( 'Y-m-d H:i:s' ), // Always UTC
 		];
 		
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom logs table; values sanitized above and bound via format array. Write op, not cacheable.
 		if ( is_null( $data ) ) {
 			$wpdb->insert( $table_name, $args, [ '%s', '%s', '%s', '%s' ] );
 		}
@@ -383,6 +386,7 @@ class MSWR_Database {
 			$args[ 'data' ] = maybe_serialize( $data );
 			$wpdb->insert( $table_name, $args, [ '%s', '%s', '%s', '%s', '%s' ] );
 		}
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 /*
 		// also dump to debug.log TEMPORARY
 		$output = 'LOGGER: ';
@@ -440,7 +444,7 @@ class MSWR_Database {
 		$table_name = $wpdb->prefix . MSWR_LOGS_TABLE;
 
 		// Delete logs older than retention period
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- $table_name is prefix+constant; retention bound via prepare. Cron cleanup, not cacheable.
 		$row_count = $wpdb->query( $wpdb->prepare( "DELETE FROM $table_name WHERE created_at < NOW() - INTERVAL %d DAY", $log_retention	)	);
 		
 		mswr_error_log( "Deleting {$row_count} rows from " . MSWR_LOGS_TABLE );
@@ -453,14 +457,32 @@ class MSWR_Database {
 		global $wpdb;
 		
 		$where_spec = self::get_search_where_clause( $table_definition, $args );
-		
+
+		// Whitelist orderby against real columns; validate direction.
+		// $args['orderby'] arrives as "col DIRECTION" e.g. "created_at DESC".
+		$orderby_sql = '';
+		if ( isset( $args[ 'orderby' ] ) ) {
+
+			$parts = explode( ' ', trim( (string) $args[ 'orderby' ] ) );
+			$col   = $parts[ 0 ];
+			$dir   = ( isset( $parts[ 1 ] ) && strtoupper( $parts[ 1 ] ) === 'ASC' ) ? 'ASC' : 'DESC';
+
+			if ( array_key_exists( $col, $table_definition[ 'columns' ] ) ) {
+				$orderby_sql = "ORDER BY `{$col}` {$dir}";
+			}
+		}
+
+		// Cast limit/offset to non-negative integers.
+		$limit_sql  = isset( $args[ 'limit' ] )  ? 'LIMIT '  . absint( $args[ 'limit' ] )  : '';
+		$offset_sql = isset( $args[ 'offset' ] ) ? 'OFFSET ' . absint( $args[ 'offset' ] ) : '';
+
 		$query = sprintf(
 			"SELECT * FROM `%s` %s %s %s %s",
 			$table_name,
 			$where_spec[ 'sql' ],
-			isset( $args[ 'orderby' ] ) ? 'ORDER BY ' . $args['orderby'] : '',
-			isset( $args[ 'limit' ] ) ? 'LIMIT ' . $args['limit'] : '',
-			isset( $args[ 'offset' ] ) ? 'OFFSET ' . $args['offset'] : ''
+			$orderby_sql,
+			$limit_sql,
+			$offset_sql
 		);
 
 //		error_log( 'query = ' . $query . ' where = ' . print_r( $where_spec, true ) );
@@ -468,12 +490,12 @@ class MSWR_Database {
 		// Prepare and return the results
 		if ( !empty( $where_spec[ 'params' ] ) ) {
 
-			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- search params bound via prepare below; table_name, orderby, limit, offset validated above. Custom table read, not cacheable.
 			return $wpdb->get_results( $wpdb->prepare( $query, ...$where_spec['params'] ), ARRAY_A );
 		}
 		else {
 			
-			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- no user-supplied data; table_name, orderby, limit, offset validated above. Custom table read, not cacheable.
 			return $wpdb->get_results( $query, ARRAY_A );
 		}
 	}
@@ -494,12 +516,12 @@ class MSWR_Database {
 		
 		if ( !empty( $where_spec[ 'params' ] ) ) {
 
-			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- search params bound via prepare below; table_name is prefix+constant. Custom table count, not cacheable.
 			return $wpdb->get_var( $wpdb->prepare( $query, ...$where_spec[ 'params' ] ) );
 		}
 		else {
 
-			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- no user-supplied data; table_name is prefix+constant. Custom table count, not cacheable.
 			return $wpdb->get_var( $query );
 		}
  	}

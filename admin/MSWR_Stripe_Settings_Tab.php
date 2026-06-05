@@ -269,7 +269,7 @@ class MSWR_Stripe_Settings_Tab {
 		if ( isset( $_POST[ 'surcharge_type' ] ) )
 			update_option( self::$stripe_surcharge_type_option, sanitize_text_field( wp_unslash( $_POST[ 'surcharge_type' ] ) ) );
 		
-		wp_redirect( remove_query_arg( [ 'action' ], wp_get_referer() ) );
+		wp_safe_redirect( remove_query_arg( [ 'action' ], wp_get_referer() ) );
 		exit;
 	}
 	

@@ -18,7 +18,7 @@
 
 namespace Webworkz\MSWR;
 
-use Webworkz\MSWR\Admin\MSWR_Settings;
+use Webworkz\MSWR\Admin\MSWR_Stripe_Settings_Tab;
 
 if ( !defined( 'ABSPATH' ) ) {
     exit;
@@ -184,8 +184,8 @@ class MSWR_Shortcode_Button {
 				'email' => '',
 				'product' => 'Product',
 				'quantity' => '1',
-				'success_url' => MSWR_Settings::get_stripe_success_url(), 
-				'cancelled_url' => MSWR_Settings::get_stripe_cancelled_url(), 
+				'success_url' => MSWR_Stripe_Settings_Tab::get_stripe_success_url(), 
+				'cancelled_url' => MSWR_Stripe_Settings_Tab::get_stripe_cancelled_url(), 
 				'user_meta' => '',
 			];
 			

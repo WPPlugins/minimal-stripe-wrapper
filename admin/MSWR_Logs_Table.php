@@ -44,7 +44,7 @@ if ( !class_exists( 'MSWR_Logs_Table' ) ) {
 			
 			add_filter( 'set-screen-option', function( $status, $option, $value ) {
 
-				if ( $option === 'transactions_per_page' ) {
+				if ( $option === 'logs_per_page' ) {
 					return (int)$value; // Ensure it is saved as an integer
 				}
 			
@@ -130,19 +130,22 @@ if ( !class_exists( 'MSWR_Logs_Table' ) ) {
 			    $actions[ 'delete' ] = '<a href="' . esc_url_raw( add_query_arg( array( 'action' => 'delete', 'transaction_id' => $item[ 'transaction_id' ] ) ) ) . '">delete</a>';
 					return esc_html( $customer_email ) . ' ' .  $this->row_actions( $actions );	
 */
-				case 'data':
-					$value = json_encode( maybe_unserialize( $item[ $column_name ] ), JSON_PRETTY_PRINT );
 
+				case 'data':
+				$value = wp_json_encode( maybe_unserialize( $item[ $column_name ] ), JSON_PRETTY_PRINT );
+
+				if ( strlen( $value ) > 80 ) {
+					
 					// truncate the (potentially long) value to 80 and provide a multi-line modal to show the entire value
-					if ( strlen( $value ) > 80 ) {
-						$trunc_value = substr( $value, 0, 30 );
-//						$trunc_value = 'click to reveal value ...';
-						return '<span>' . esc_html( $trunc_value ) . '</span>' .
-									 '<span style="padding-left:10px; color:blue; cursor: pointer; text-decoration: underline;" onclick="mswr_showModal( event, ' . htmlspecialchars( $value, ENT_QUOTES, 'UTF-8' ) . ')">reveal ...</span>'; 
+					$trunc_value = substr( $value, 0, 30 );
+					
+					return '<span>' . esc_html( $trunc_value ) . '</span>' .
+						'<span class="mswr-reveal" data-content="' . esc_attr( $value ) . '" ' .
+						'style="padding-left:10px; color:blue; cursor:pointer; text-decoration:underline;">reveal ...</span>';
 					}
 
-					return esc_html( $value );
-					
+				return esc_html( $value );
+    
 				case 'created_at':
 					// convert the UTC timestamp to local time
 					return esc_html( get_date_from_gmt( $item[ $column_name ], 'Y-m-d H:i:s' ) );
@@ -150,7 +153,6 @@ if ( !class_exists( 'MSWR_Logs_Table' ) ) {
 				case 'session_id':
 				case 'customer_ip':
 				case 'title':
-				case 'created_at':
 				  return esc_html( $item[ $column_name ] );
 
 				default:

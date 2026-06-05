@@ -10,6 +10,7 @@ if ( !defined( 'ABSPATH' ) ) {
     exit;
 }
 
+// The donate form is restricted to these major currencies. Other MSWR pathways are not restricted, relying on Stripe to fail if the currency code is wrong.
 if ( !defined( 'ACCEPTED_CURRENCIES' ) )
 	define( 'ACCEPTED_CURRENCIES', [
 		'USD' => 'USD - US Dollar',
@@ -78,11 +79,11 @@ class MSWR_Donate_Form {
   		  <table class="mswr-payment-table">
 					<tr>
 						<td><label for="amount" class="mswr-form-label"><?php echo esc_html( $params[ 'amount_label' ] ); ?></label></td>
-						<td><input type="number" id="amount" name="amount" value="<?php echo esc_html( $params[ 'amount' ] ); ?>" class="mswr-form-input" step="1" min="1" required></td>
+						<td><input type="number" id="amount" name="amount" value="<?php echo esc_attr( $params[ 'amount' ] ); ?>" class="mswr-form-input" step="1" min="1" required></td>
 					</tr>
 					<tr>
 						<td><label for="email" class="mswr-form-label"><?php echo esc_html( $params[ 'email_label' ] ); ?></label></td>
-						<td><input type="email" id="email" name="email" class="mswr-form-input"><?php echo esc_html( $params[ 'email' ] ); ?></td>
+						<td><input type="email" id="email" name="email" value="<?php echo esc_attr( $params['email'] ); ?>" class="mswr-form-input"></td>
 					</tr>
 					<tr>
 						<td><label for="currency" class="mswr-form-label"><?php echo esc_html( $params[ 'currency_label' ] ); ?></label></td>
@@ -135,7 +136,9 @@ function mswr_handle_donate_form_submission() {
 
 	$args = [];
 	$args[ 'amount' ] = isset( $_POST[ 'amount' ]) ? floatval( wp_unslash( $_POST[ 'amount' ] ) ) : 0;
-	$args[ 'currency' ] = isset( $_POST[ 'currency' ] ) ? sanitize_text_field( wp_unslash( $_POST[ 'currency' ] ) ) : 'USD';
+	$args[ 'currency' ] = isset( $_POST[ 'currency' ] )
+		? strtolower( sanitize_text_field( wp_unslash( $_POST[ 'currency' ] ) ) )
+		: 'usd';
 
 	// if any of the following fields are blank, then don't add them to the args. Let system defaults take over
 	if ( !empty( $_POST[ 'email' ] ) )
@@ -155,15 +158,17 @@ function mswr_handle_donate_form_submission() {
 
 //error_log( 'args = ' . print_r( $args, true ) );
 
-	// Validate amount
-	if ( $args[ 'amount' ] < 1.00 ) {
-		// should never happen
+	// convert to cents for Stripe (round to avoid float drift, e.g. 19.99 * 100)
+	$args[ 'amount' ] = (int) round( $args[ 'amount' ] * 100 );
+
+	// Validate amount (minimum $1.00 = 100 cents)
+	if ( $args[ 'amount' ] < 100 ) {
+		// should never happen — form enforces min="1"
 		// TODO handle this better
 		wp_die( 'Error: Minimum payment amount is $1.00.' );
 	}
-	$args[ 'amount' ] *= 100;			// amount in cents, convert for Stripe
 
-	// Validate currency (optional - restrict to known values)
+	// Validate currency against known values
 	if ( !array_key_exists( strtoupper( $args[ 'currency' ] ), ACCEPTED_CURRENCIES ) ) {
 		wp_die( 'Invalid currency selected.' );
 	}
@@ -171,17 +176,19 @@ function mswr_handle_donate_form_submission() {
 	// do the Stripe Checkout
 	try {
 
-		$session = MSWR_Plugin::initiate_stripe_payment( $args );
+		$session = (new MSWR_Plugin())->initiate_stripe_payment( $args );
 		
-		if ( $session )
+		if ( $session ) {
+			// phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- External redirect to Stripe Checkout; wp_safe_redirect would block the off-site host.
 			wp_redirect( esc_url( $session->url ) );
+		}
 		exit;
 	}
 	catch ( \Exception $e ) {
 		
 	// if there was an error, redirect to the originating url
-    $referer = isset( $_POST[ 'http_referer' ] ) ? sanitize_url( wp_unslash( $_POST[ 'http_referer' ] ) ) : home_url();
-		wp_redirect( esc_url( $referer ) );
+    $referer = wp_get_referer() ?: home_url();
+		wp_safe_redirect( esc_url( $referer ) );
 		exit;
 	}
 }
