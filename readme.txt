@@ -1,8 +1,9 @@
 === Minimal Stripe Wrapper ===
 Contributors: jerrystewart99
 Tags: stripe, membership, credit card, payment, donation
-Tested up to: 7.0
-Stable tag: 1.2.0
+Tested up to: 7.1
+Requires PHP: 8.2
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -180,6 +181,9 @@ Simply deactivate and delete the plugin. It will clean up nicely and leave no tr
 6. Gutenberg Block Minimal Stripe Button
 
 == Changelog ==
+
+= 1.2.1 =
+* Tested up to 7.1, requires php 8.2
 
 = 1.2.0 =
 Tested up to 7.0
