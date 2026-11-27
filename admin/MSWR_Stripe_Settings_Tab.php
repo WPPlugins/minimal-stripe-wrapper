@@ -71,7 +71,8 @@ class MSWR_Stripe_Settings_Tab {
 					<hr>
 					
 					<h2>Stripe Surcharge</h2>
-					<p>The amount to be added to each transaction using this gateway to cover the gateway charge.</p>
+					<p>The amount to be added to each transaction using this gateway to cover the gateway charge. Choose Percent (e.g. 3 for 3%) or Fixed (cents) in the smallest currency unit (e.g. 30 for 30 cents).</p>
+					<p><strong>Note:</strong> Payment surcharges apply to all payment methods enabled in your Stripe Checkout session. Surcharging rules vary by region. Ensure your surcharge complies with local regulations (for example, cost-recovery caps in NZ/AU or restrictions in the EU/UK and certain US states) and is clearly disclosed to payers.</p>
 					<table class="form-table">
 						<tr>
 							<th>
@@ -83,7 +84,7 @@ class MSWR_Stripe_Settings_Tab {
 							<td>
 								<select name="surcharge_type" id="surcharge_type">
 									<?php $surcharge_type = get_option( self::$stripe_surcharge_type_option, 'fixed' ); ?>
-									<option value="fixed" <?php selected( $surcharge_type, 'fixed' ); ?>>Fixed</option>
+									<option value="fixed" <?php selected( $surcharge_type, 'fixed' ); ?>>Fixed (cents)</option>
 									<option value="percent" <?php selected( $surcharge_type, 'percent' ); ?>>Percent</option>
 								</select>
 							</td>
@@ -110,7 +111,7 @@ class MSWR_Stripe_Settings_Tab {
 							<td><input type="text" id="stripe_live_secret_key" name="stripe_live_secret_key" value="<?php echo esc_attr( self::mask_secret_key( self::get_stripe_secret_key( false ) ) ); ?>"  size="120" /></td>
 						</tr>
 						<tr>
-							<th scope="row"><label for="stripe_live_webhook_key">Webhook Secret Key</label></th>
+							<th scope="row"><label for="stripe_live_webhook_key">Webhook Secret Key*</label></th>
 							<td><input type="text" id="stripe_live_webhook_key" name="stripe_live_webhook_key" value="<?php echo esc_attr( self::mask_secret_key( self::get_stripe_webhook_secret_key( false ) ) ); ?>" size="40"/></td>
 						</tr>
 					</table>
@@ -127,7 +128,7 @@ class MSWR_Stripe_Settings_Tab {
 							<td><input type="text" id="stripe_test_secret_key" name="stripe_test_secret_key" value="<?php echo esc_attr( self::mask_secret_key( self::get_stripe_secret_key( true ) ) ); ?>"  size="120" /></td>
 						</tr>
 						<tr>
-							<th scope="row"><label for="stripe_test_webhook_key">Webhook Secret Test Key</label></th>
+							<th scope="row"><label for="stripe_test_webhook_key">Webhook Secret Test Key*</label></th>
 							<td><input type="text" id="stripe_test_webhook_key" name="stripe_test_webhook_key" value="<?php echo esc_attr( self::mask_secret_key( self::get_stripe_webhook_secret_key( true ) ) ); ?>" size="40"/></td>
 						</tr>
 					</table>
@@ -138,11 +139,11 @@ class MSWR_Stripe_Settings_Tab {
 					<p>If blank, will use site home URL</p>
 					<table class="form-table">
 						<tr>
-							<th scope="row"><label for="payment_success_url">Payment Success URL*</label></th>
+							<th scope="row"><label for="payment_success_url">Payment Success URL</label></th>
 							<td><input type="text" id="payment_success_url" name="payment_success_url" value="<?php echo esc_attr( self::get_stripe_success_url() ); ?>" size="40" /></td>
 						</tr>
 						<tr>
-							<th scope="row"><label for="payment_cancelled_url">Payment Cancelled URL*</label></th>
+							<th scope="row"><label for="payment_cancelled_url">Payment Cancelled URL</label></th>
 							<td><input type="text" id="payment_cancelled_url" name="payment_cancelled_url" value="<?php echo esc_attr( self::get_stripe_cancelled_url() ); ?>" size="40" /></td>
 						</tr>
 					</table>
@@ -153,7 +154,7 @@ class MSWR_Stripe_Settings_Tab {
 					<p>Enter zero to turn off rate limiting</p>
 					<table class="form-table">
 						<tr>
-							<th scope="row"><label for="payment_success_url">Transactions per hour per IP*</label></th>
+							<th scope="row"><label for="payment_success_url">Transactions per hour per IP</label></th>
 							<td><input type="text" id="rate_limit" name="rate_limit" value="<?php echo esc_attr( self::get_rate_limit() ); ?>" size="10" required/></td>
 						</tr>
 					</table>
@@ -161,7 +162,7 @@ class MSWR_Stripe_Settings_Tab {
 					<hr>
 					<h2>Logging</h2>
 					<p>Enables logging of local Stripe events</p>
-					<p>Stripe also provides logs which are available via your Stripe Dashboard</p>
+					<p>Stripe also provides separate logs which are available via your Stripe Dashboard</p>
 					<table class="form-table">
 						<tr>
 							<th scope="row"><label for="logging">Enable Logging</label></th>
@@ -181,7 +182,7 @@ class MSWR_Stripe_Settings_Tab {
 
 					<hr>
 					<h2>Debugging</h2>
-					<p>Write debugging information to debug.log (debugging must also be enabled in config.php)</p>
+					<p>Write debugging information to debug.log (debugging must also be enabled in wp-config.php)</p>
 					<p><strong>Debugging should be disabled in production</strong></p>
 					<table class="form-table">
 						<tr>
@@ -210,7 +211,18 @@ class MSWR_Stripe_Settings_Tab {
 
 					// Add event listener to toggle visibility
 					loggingCheckbox.addEventListener( 'change', toggleLogRetention );
-				});
+					
+					// Toggle surcharge input step (whole cents vs 2 decimal places for percent)
+					var surchargeAmount = document.getElementById( 'surcharge_amount' );
+					var surchargeType   = document.getElementById( 'surcharge_type' );
+
+					function toggleSurchargeStep() {
+						surchargeAmount.step = ( surchargeType.value === 'fixed' ) ? '1' : '0.01';
+					}
+
+					toggleSurchargeStep();
+					surchargeType.addEventListener( 'change', toggleSurchargeStep );
+			});
 			</script>			
 		<?php
 	}
@@ -263,11 +275,21 @@ class MSWR_Stripe_Settings_Tab {
 		if ( isset( $_POST[ 'rate_limit' ] ) )
 			update_option( self::$rate_limit_option, sanitize_text_field( wp_unslash( $_POST[ 'rate_limit' ] ) ) );
 		
-		if ( isset( $_POST[ 'surcharge_amount' ] ) )
-			update_option( self::$stripe_surcharge_amount_option, sanitize_text_field( wp_unslash( $_POST[ 'surcharge_amount' ] ) ) );
+		// enforce a sensible surcharge amount. .if fixed, truncate to an integer (cents).. if percent, round to 2 dec places
+		$surcharge_type = isset( $_POST[ 'surcharge_type' ] )
+			? sanitize_text_field( wp_unslash( $_POST[ 'surcharge_type' ] ) )
+			: 'fixed';
 
-		if ( isset( $_POST[ 'surcharge_type' ] ) )
-			update_option( self::$stripe_surcharge_type_option, sanitize_text_field( wp_unslash( $_POST[ 'surcharge_type' ] ) ) );
+		if ( isset( $_POST[ 'surcharge_amount' ] ) ) {
+			$raw_amount = floatval( sanitize_text_field( wp_unslash( $_POST[ 'surcharge_amount' ] ) ) );
+			$clean_amount = ( $surcharge_type === 'fixed' )
+				? absint( $raw_amount )          // Truncates decimals to integer cents (e.g. 30.75 -> 30)
+				: max( 0, round( $raw_amount, 2 ) ); // Allows up to 2 decimal places for percent (e.g. 2.9)
+
+			update_option( self::$stripe_surcharge_amount_option, (string) $clean_amount );
+		}
+
+		update_option( self::$stripe_surcharge_type_option, $surcharge_type );
 		
 		wp_safe_redirect( remove_query_arg( [ 'action' ], wp_get_referer() ) );
 		exit;
@@ -295,7 +317,9 @@ class MSWR_Stripe_Settings_Tab {
 		if ( $surcharge_type === 'fixed' )
 			return (int)$surcharge_amount;
 
-		return (int)round( (int)$amount * (int)$surcharge_amount / 100 );
+		// calc the percent amount
+		// eg. 2.9% calculates accurately, and the final return value is still an int in cents (ie $amount + 2.9%)
+		return (int)round( (int)$amount * (float)( $surcharge_amount / 100 ) );
 	}
 	
 	public static function get_stripe_surcharge_amount() {

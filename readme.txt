@@ -3,7 +3,7 @@ Contributors: jerrystewart99
 Tags: stripe, membership, credit card, payment, donation
 Tested up to: 7.1
 Requires PHP: 8.2
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -91,7 +91,7 @@ For example:
 `  $args[ 'amount' ] = $amount;		        // use the smallest unit of your currency. ie. $123.45 => '12345'`
 `  $args[ 'currency' ] = 'nzd';		        // iso 4217 currency code`
 `  $args[ 'email' ] = abc@test.com;			// eg. wp_get_current_user()->user_email;`
-`  $args[ 'product' ] = 'Your Product/Service name';`	// will appear on the Stripe Checkput page
+`  $args[ 'product' ] = 'Your Product/Service name';`	// will appear on the Stripe Checkout page
 `  $args[ 'user_meta' ] = 'Membership Renewal';`	// user-defined tag that can help identify a transaction in the Stripe webhook callback
 ``
 `  return $args;`
@@ -160,7 +160,7 @@ Minimal Stripe Wrapper just as you would any other WP Plugin:
 = How do I use this plugin? =
  
 * Install and activate
-* Setup the pluing settings page
+* Setup the plugin settings page
 * Choose your scenario and implement it as described
 * See also the [Plugin Documentation](https://plugins.webworkz.nz)
  
@@ -181,6 +181,16 @@ Simply deactivate and delete the plugin. It will clean up nicely and leave no tr
 6. Gutenberg Block Minimal Stripe Button
 
 == Changelog ==
+
+= 1.2.2 =
+* Change: Removed the card-only restriction on Stripe Checkout. Checkout now offers the payment methods enabled in your Stripe Dashboard (for example Apple Pay, Google Pay, Link and iDEAL, depending on your account and currency). To keep card-only payments, disable the other methods in your Stripe Dashboard.
+(Thanks to David for the feedback!)
+* Fix: The payment_intent.succeeded handler now records the payment intent ID, amount and currency on the transaction.
+* Fix: Amounts of 1,000 or more are now stored correctly (a thousands separator was being included in the stored value).
+* Fix: checkout.session.async_payment_succeeded no longer triggers the transaction complete callback early. Transactions complete once, on payment_intent.succeeded.
+* Fix: The admin warning for missing API keys now checks the secret key (the publishable key was being checked twice).
+* Security: Removed development-only test endpoints that were left active in earlier versions.
+* Improved: Minor admin settings label and helper-text refinements.
 
 = 1.2.1 =
 * Tested up to 7.1, requires php 8.2

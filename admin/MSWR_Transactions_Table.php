@@ -116,64 +116,6 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 				'plural'   => 'transactions',
 				'ajax'     => false,
 			) );
-			
-			// --- Add Screen Options ---
-			add_action( 'admin_head', function() {
-
-		    $screen = get_current_screen();
-		    
-//		    error_log( 'screen = ' . print_r( $screen, true ) );
-
-				// id is formulated by top-level-menu-slug . '_page_' . subpage-menu-slug
-				if ( $screen && ( $screen->id === 'minimal-stripe_page_mswr-transactions' ) ) {
-
-					add_screen_option( 'per_page', [
-						'label'   => 'Transactions per page',
-						'default' => 20,
-						'option'  => 'transactions_per_page',
-					] );
-				}
-			} );
-			
-			// add the hide/show columns option in 'screen options'
-			add_filter( 'screen_settings', function ( $settings, $screen ) {
-
-				if ( $screen->id === 'minimal-stripe_page_mswr-transactions' ) {
-
-/*
-					// Get the current user's hidden columns
-					$hidden_columns = get_user_meta( get_current_user_id(), 'manage_edit-mswr_transactions_columns_hidden', true );
-					if ( !is_array( $hidden_columns ) ) {
-						$hidden_columns = [];
-					}
-*/
-					$hidden_columns = get_hidden_columns( get_current_screen() );
-						
-					// the columns we want to be able to hide. Must match the keys in get_columns()
-//					$hideable_columns = [ 'payment_intent_id', 'surcharge', 'gateway', 'customer_ip', 'updated_at' ];
-//					$hideable_columns = array_intersect_key( $this->get_columns(), array_flip( $hideable_columns ) );
-
-					// can hide all columns except the checkbox column
-					$hideable_columns = $this->get_columns();
-					unset( $hideable_columns[ 'cb' ] );
-
-					// Build the checkboxes UI
-					$settings .= '<fieldset class="metabox-prefs">';
-					$settings .= '<legend>' . 'Columns' . '</legend>';
-					foreach ( $hideable_columns as $key => $label ) {
-
-						$checked = in_array( $key, $hidden_columns ) ? '' : 'checked="checked"';
-						$settings .= 	'<label>';
-						$settings .= 		'<input type="checkbox" class="hide-column-tog" name="hidden_columns[]" value="' . esc_attr( $key ) . '" ' . $checked . '>'; 
-						$settings .= 		 esc_html( $label );
-						$settings .= 	'</label>';
-					}
-					$settings .= '</fieldset>';
-				}
-
-				return $settings;
-			}, 10, 2 );
-	
 		}
 
 		/*
@@ -396,7 +338,8 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 						if ( isset( $_REQUEST[ 'transaction_id' ] ) ) {
 							MSWR_Database::delete_transactions( [ 'transaction_id' => absint( wp_unslash( $_REQUEST[ 'transaction_id' ] ) ) ] );	// delete a single row
 						}
-						wp_safe_redirect( wp_get_referer() );
+						$redirect_url = wp_get_referer() ?: admin_url( 'admin.php?page=mswr-transactions' );
+						wp_safe_redirect( $redirect_url );
 						exit;
 												
 					case 'bulk-delete':
@@ -404,7 +347,8 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 			        $transaction_ids = array_map( 'absint', wp_unslash( $_REQUEST[ 'id' ] ) );
 							MSWR_Database::delete_transactions( $transaction_ids );	// delete multiple rows
 						}
-						wp_safe_redirect( wp_get_referer() );
+						$redirect_url = wp_get_referer() ?: admin_url( 'admin.php?page=mswr-transactions' );
+						wp_safe_redirect( $redirect_url );
 						exit;
 				}
 			}

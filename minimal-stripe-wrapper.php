@@ -2,7 +2,7 @@
 /**
  * Plugin Name: 			Minimal Stripe Wrapper
  * Description: 			A lightweight plugin for Stripe single payments.
- * Version: 					1.2.1
+ * Version: 					1.2.2
  * Requires at least:	6.2
  * Requires PHP:			8.2
  * Author: 						Jerry Stewart
@@ -165,7 +165,7 @@ add_action( 'init', function() {
 
 	// --------------Code for testing MSWR -----------------------
 
-	//* *** REMOVE FOR PRODUCTION ***
+	/* *** REMOVE FOR PRODUCTION ***
 
 	// For testing the API route for Stripe payment (logged in user, no nopriv)
 	add_action( 'admin_post_test_stripe_payment', function() {

@@ -20,6 +20,9 @@ use Webworkz\MSWR\Admin\MSWR_Logs_Table;
 
 class MSWR_Plugin {
 	
+	private static $transactions_table;
+	private static $logs_table;
+	
 	public function __construct() {
 
 		// initialise the Stripe API		
@@ -91,7 +94,7 @@ class MSWR_Plugin {
 			// Issue a warning if the required Stripe API keys are missing
 			// test the API keys for the current live/test setting. ie. if you are using test mode, there is no need to enter 'live' keys'
 			if ( empty( MSWR_Stripe_Settings_Tab::get_stripe_public_key() ) 
-					|| empty( MSWR_Stripe_Settings_Tab::get_stripe_public_key() ) 
+					|| empty( MSWR_Stripe_Settings_Tab::get_stripe_secret_key() ) // 24/11/26 v1.2.2 bugfix, was testing public_key twice
 					|| empty( MSWR_Stripe_Settings_Tab::get_stripe_webhook_secret_key() ) ) {
 				
 				echo '<div class="notice notice-error is-dismissible">';
@@ -115,11 +118,6 @@ class MSWR_Plugin {
 
 	public function add_settings_page() {
 
-		// cannot instantiate MSWR_Transactions_Table in __construct because it's too early, admin/template.php hasn't loaded yet and the WP_List_Table constructor fails
-		// must instantiate before 'render_transactions_page' because MSWR_Transactions_Table wants to add a hook for 'admin_head' which must happen before we render the table.
-//		$this->transactions_table = new MSWR_Transactions_Table();
-//		$this->logs_table = new MSWR_Logs_Table();
-
 		add_menu_page(
 			'Minimal Stripe Wrapper Options', // Page title
 			'Minimal Stripe',                 // Menu title
@@ -140,7 +138,7 @@ class MSWR_Plugin {
 		);
 
 		// Submenu: Transactions
-		add_submenu_page(
+		$tx_hook = add_submenu_page(
 			'mswr-settings',	// parent slug
 			'Transactions',												// Page title
 			'Transactions',												// Menu Title
@@ -148,10 +146,24 @@ class MSWR_Plugin {
 			'mswr-transactions',									// Slug 
 		[ self::class, 'render_transactions_page' ]
 		);
+		
+		// Register Screen Options and instantiate the WP_List_Table during load-{$hook}.
+		// This runs after admin includes are loaded (so WP_List_Table exists),
+		// but before admin_head renders the Screen Options tab — which automatically
+		// registers the native column visibility checkboxes without manual screen_settings filters.
+		add_action( "load-{$tx_hook}", function() {
+			add_screen_option( 'per_page', [
+				'label'		=> 'Transactions per page',
+				'default'	=> 20,
+				'option'	=> 'transactions_per_page'
+			] );
+			
+			self::$transactions_table = new MSWR_Transactions_Table();
+		} );
 
 		if( MSWR_Stripe_Settings_Tab::is_logging() ) {
 			// Submenu: Logs
-			add_submenu_page(
+			$logs_hook = add_submenu_page(
 				'mswr-settings',	// parent slug
 				'Logs',												// Page title
 				'Logs',												// Menu Title
@@ -159,6 +171,17 @@ class MSWR_Plugin {
 				'mswr-logs',									// Slug 
 			[ self::class, 'render_logs_page' ]
 			);
+			
+			add_action( "load-{$logs_hook}", function() {
+				
+				add_screen_option( 'per_page', [
+					'label'		=> 'Logs per page',
+					'default'	=> 20,
+					'option'	=> 'logs_per_page'
+				] );
+				self::$logs_table = new MSWR_Logs_Table();
+				
+			});
 		}
 	}
 	
@@ -234,9 +257,8 @@ class MSWR_Plugin {
         $_GET[ 'order' ] = 'desc';
     }
 
-		$logs_table = new MSWR_Logs_table();
-		$logs_table->prepare_items();
-		$logs_table->display();
+		self::$logs_table->prepare_items();
+		self::$logs_table->display();
 	}
 
 	public static function render_transactions_page() {
@@ -249,9 +271,8 @@ class MSWR_Plugin {
         $_GET['order'] = 'desc';
     }
 
-		$transactions_table = new MSWR_Transactions_table();
-		$transactions_table->prepare_items();
-		$transactions_table->display();
+		self::$transactions_table->prepare_items();
+		self::$transactions_table->display();
 	}
 
 	
@@ -473,7 +494,12 @@ class MSWR_Plugin {
     
     // set up the args sent to the Stripe API. These will also be available in the webhook callback.
 		$stripe_args = [
-			'payment_method_types' => ['card'],
+// 24/11/26 v1.2.2 : remove the 'card' restriction and use whatever payment method the client has enabled in Stripe. 
+// By default, Stripe turns on several payment methods automatically in a merchant's Dashboard 
+// (such as Link, Apple Pay, Google Pay, Klarna, or Cash App Pay depending on region). (Gemini)
+// these may use async payment methods which are safely covered by MSWR webhook architecture
+// Possible future enhancement: Add an option on the WP admin page to select payment methods (probably not worth the complication though)
+//			'payment_method_types' => ['card'],
 			'line_items' => [ 
 				[
 					'price_data' => [
@@ -539,8 +565,8 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 		
 		$transaction_args = [ 
 			'session_id' 			=> $session->id,
-			'amount' 					=> number_format( $session->amount_total / 100, 2 ),
-			'surcharge'				=> number_format( $surcharge / 100, 2 ),
+			'amount' 					=> number_format( $session->amount_total / 100, 2, '.', '' ),	// 24/11/26 v1.2.2 ensure no thousands separator
+			'surcharge'				=> number_format( $surcharge / 100, 2, '.', '' ),							// 24/11/26 v1.2.2 ensure no thousands separator
 			'currency'				=> $session->currency,
 			'gateway'					=> $gateway,
 			'customer_email'	=> $session->customer_email,
@@ -655,11 +681,12 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 			if ( !empty( $sessions->data ) )
 				$args[ 'session_id' ] = $sessions->data[ 0 ]->id;
 		
-			if ( $event_type[ 'subtype' ] === 'succeeded' ) {			
+// 24/11/26 v1.2.2 Bugfix: subtype is succeeded, not completed, this branch would never run.
+			if ( $event_type[ 'subtype' ] === 'succeeded' ) {
 			
 				$args[ 'payment_intent_id' ] 	= $payment_intent_id;
 				$args[ 'status' ] 						= $event->data->object->status;
-				$args[ 'amount' ] 						= number_format( $event->data->object->amount_received / 100, 2 );
+				$args[ 'amount' ] 						= number_format( $event->data->object->amount_received / 100, 2, '.', '' ); // 24/11/26 v1.2.2 ensure no thousands separator
 				$args[ 'currency' ] 					= $event->data->object->currency;
 			}
 			else { 		// payment_intent failed
@@ -670,7 +697,9 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 		// checkout.session event
 		else if ( $event_type[ 'category' ] === 'checkout.session' ) {
 
-			if ( $event_type[ 'subtype' ] === 'completed' ) {
+			// 24/11/26 v1.2.2 : both synchronous (completed) and asynchronous (async_payment_succeeded) session events wait cleanly for payment_intent.succeeded before completing the transaction once with the full payment_intent_id
+//			if ( $event_type[ 'subtype' ] === 'completed' ) {
+			if ( in_array( $event_type[ 'subtype' ], [ 'completed', 'async_payment_succeeded' ], true ) ) {
 
 				// Intentionally do nothing here.
 				//

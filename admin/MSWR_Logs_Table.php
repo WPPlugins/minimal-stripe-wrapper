@@ -1,6 +1,6 @@
 <?php
 /*
- * The admin Transactions class
+ * The admin Logs table class
  */
  
 namespace Webworkz\MSWR\Admin;
@@ -25,72 +25,6 @@ if ( !class_exists( 'MSWR_Logs_Table' ) ) {
 				'plural'   => 'logs',
 				'ajax'     => false,
 			) );
-			
-			// --- Add Screen Options ---
-			add_action( 'admin_head', function() {
-
-		    $screen = get_current_screen();
-		    
-				// id is formulated by top-level-menu-slug . '_page_' . subpage-menu-slug
-				if ( $screen && ( $screen->id === 'minimal-stripe_page_mswr-logs' ) ) {
-
-					add_screen_option( 'per_page', [
-						'label'   => 'Logs per page',
-						'default' => 20,
-						'option'  => 'logs_per_page',
-					] );
-				}
-			} );
-			
-			add_filter( 'set-screen-option', function( $status, $option, $value ) {
-
-				if ( $option === 'logs_per_page' ) {
-					return (int)$value; // Ensure it is saved as an integer
-				}
-			
-				return $status;
-			}, 10, 3 );			
-			
-			// add the hide/show columns option in 'screen options'
-			add_filter( 'screen_settings', function ( $settings, $screen ) {
-
-				$col_settings = '';
-				if ( $screen->id === 'minimal-stripe_page_mswr-logs' ) {
-
-/*
-					// Get the current user's hidden columns
-					$hidden_columns = get_user_meta( get_current_user_id(), 'manage_edit-mswr_transactions_columns_hidden', true );
-					if ( !is_array( $hidden_columns ) ) {
-						$hidden_columns = [];
-					}
-*/
-					$hidden_columns = get_hidden_columns( get_current_screen() );
-						
-					// the columns we want to be able to hide. Must match the keys in get_columns()
-//					$hideable_columns = [ 'payment_intent_id', 'surcharge', 'gateway', 'customer_ip', 'updated_at' ];
-//					$hideable_columns = array_intersect_key( $this->get_columns(), array_flip( $hideable_columns ) );
-
-					// can hide all columns except the checkbox column
-					$hideable_columns = $this->get_columns();
-					unset( $hideable_columns[ 'cb' ] );
-
-					// Build the checkboxes UI
-					$col_settings = '<fieldset class="metabox-prefs">';
-					$col_settings .= '<legend>' . 'Columns' . '</legend>';
-					foreach ( $hideable_columns as $key => $label ) {
-
-						$checked = in_array( $key, $hidden_columns ) ? '' : 'checked="checked"';
-						$col_settings .= 	'<label>';
-						$col_settings .= 		'<input type="checkbox" class="hide-column-tog" name="hidden_columns[]" value="' . esc_attr( $key ) . '" ' . $checked . '>'; 
-						$col_settings .= 		 esc_html( $label );
-						$col_settings .= 	'</label>';
-					}
-					$col_settings .= '</fieldset>';
-				}
-
-				return $col_settings . $settings;
-			}, 10, 2 );
-			
 		}
 
 		/* override to remove the class 'fixed' from the table to allow columns to size themselves automatically */		
@@ -153,7 +87,7 @@ if ( !class_exists( 'MSWR_Logs_Table' ) ) {
 				case 'session_id':
 				case 'customer_ip':
 				case 'title':
-				  return esc_html( $item[ $column_name ] );
+				  return esc_html( $item[ $column_name ] ?? '' );
 
 				default:
 					mswr_error_log( 'Unknown column in logs table ', $column_name );
@@ -189,24 +123,6 @@ if ( !class_exists( 'MSWR_Logs_Table' ) ) {
 			return $sortable_columns;
 		}
 		
-		// Add a nonce to the sortable column links
-		public function column_headers( $columns ) {
-			
-			$columns = parent::column_headers( $columns );
-
-			foreach ( $columns as $column_id => $column_name ) {
-				if ( isset( $this->get_sortable_columns()[ $column_id ] ) ) {
-					$columns[ $column_id ] = add_query_arg( 
-						'nonce', 
-						wp_create_nonce( 'sortable_column_nonce_' . $column_id ), // Create nonce based on the column id
-						$columns[ $column_id ]
-					);
-				}
-			}
-
-			return $columns;
-		}
-
 		/*
 		*/
     function prepare_items() {
