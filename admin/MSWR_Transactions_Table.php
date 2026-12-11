@@ -10,6 +10,7 @@ if ( !defined( 'ABSPATH' ) ) {
 }
 
 use Webworkz\MSWR\MSWR_Database;
+use Webworkz\MSWR\MSWR_Plugin;
 
 
 if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
@@ -87,7 +88,13 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 				// Re-order the columns to match the admin table (not the database)
 				$line = [];
 				foreach ( $columns as $column ) {
-					$line[] = $escape_csv( isset( $row[ $column ] ) ? $row[ $column ] : '' );
+					
+					$val = $row[ $column ] ?? '';
+					if ( in_array( $column, [ 'amount', 'surcharge' ], true ) && $val !== '' ) {
+						$decimals = MSWR_Plugin::get_currency_decimals( (string) ( $row[ 'currency' ] ?? 'usd' ) );
+						$val      = number_format( (float) $val, $decimals, '.', '' );
+					}
+					$line[] = $escape_csv( $val );
 				}
 
 				$csv_content .= implode( ',', $line ) . "\n";
@@ -197,10 +204,13 @@ if ( !class_exists( 'MSWR_Transactions_Table' ) ) {
 		    	$wp_user = get_user_by( 'email', $item[ 'customer_email' ] );
 					return ( $wp_user ? esc_html( $wp_user->display_name ) : '-' );
 
-				case 'session_id':
-				case 'payment_intent_id':
 				case 'amount':
 				case 'surcharge':
+					$decimals = MSWR_Plugin::get_currency_decimals( (string) ( $item[ 'currency' ] ?? 'usd' ) );
+					return esc_html( number_format( (float) $item[ $column_name ], $decimals, '.', '' )	);		
+
+				case 'session_id':
+				case 'payment_intent_id':
 				case 'currency':
 				case 'status':
 				case 'gateway':

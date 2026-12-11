@@ -1,9 +1,9 @@
 === Minimal Stripe Wrapper ===
 Contributors: jerrystewart99
 Tags: stripe, membership, credit card, payment, donation
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.2.2
+Stable tag: 1.2.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -181,6 +181,14 @@ Simply deactivate and delete the plugin. It will clean up nicely and leave no tr
 6. Gutenberg Block Minimal Stripe Button
 
 == Changelog ==
+
+= 1.2.3 =
+* Tested to 7.2
+* Added support for zero-decimal currencies (such as JPY and KRW), including KRW in the built-in Donate Form currency list.
+* Added combined Percentage + Fixed surcharge support (e.g. 2.9% + 30 minor units) with backwards compatibility for legacy surcharge settings and updated surcharge caps (4% / 99 minor units).
+* Updated the Transactions table and CSV export to format zero-decimal currency amounts without decimal places.
+* Adjusted the Minimal Stripe admin menu position to sit cleanly below Meta Membership (if installed).
+* Fixed class scope and decimal lookup calls in the Donate Form submission handler.
 
 = 1.2.2 =
 * Change: Removed the card-only restriction on Stripe Checkout. Checkout now offers the payment methods enabled in your Stripe Dashboard (for example Apple Pay, Google Pay, Link and iDEAL, depending on your account and currency). To keep card-only payments, disable the other methods in your Stripe Dashboard.

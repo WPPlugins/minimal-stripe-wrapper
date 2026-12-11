@@ -119,12 +119,13 @@ class MSWR_Plugin {
 	public function add_settings_page() {
 
 		add_menu_page(
-			'Minimal Stripe Wrapper Options', // Page title
-			'Minimal Stripe',                 // Menu title
-			'manage_options',                 // Capability
-			'mswr-settings',									// Menu slug
-			[ MSWR_Settings::class, 'render' ],// Callback function
-			'dashicons-money-alt'        			// Icon
+			'Minimal Stripe Wrapper Options', 	// Page title
+			'Minimal Stripe',                 	// Menu title
+			'manage_options',                 	// Capability
+			'mswr-settings',									  // Menu slug
+			[ MSWR_Settings::class, 'render' ], // Callback function
+			'dashicons-money-alt',        			// Icon
+			56																	// Position (right after Meta Membership at 55)
 		);
 
 		// Submenu: Setup (Same as the top-level page)
@@ -562,11 +563,14 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 		$gateway = 'stripe';
 		if ( !MSWR_Stripe_Settings_Tab::is_gateway_live() )
 			$gateway .= ' (test)';
+			
+		$decimals = self::get_currency_decimals( (string) $session->currency );
+		$divisor  = 10 ** $decimals;			// exponential
 		
 		$transaction_args = [ 
 			'session_id' 			=> $session->id,
-			'amount' 					=> number_format( $session->amount_total / 100, 2, '.', '' ),	// 24/11/26 v1.2.2 ensure no thousands separator
-			'surcharge'				=> number_format( $surcharge / 100, 2, '.', '' ),							// 24/11/26 v1.2.2 ensure no thousands separator
+			'amount' 					=> number_format( $session->amount_total / $divisor, $decimals, '.', '' ),	// 24/11/26 v1.2.2 ensure no thousands separator
+			'surcharge'				=> number_format( $surcharge / $divisor, $decimals, '.', '' ),							// 24/11/26 v1.2.2 ensure no thousands separator
 			'currency'				=> $session->currency,
 			'gateway'					=> $gateway,
 			'customer_email'	=> $session->customer_email,
@@ -683,11 +687,15 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 		
 // 24/11/26 v1.2.2 Bugfix: subtype is succeeded, not completed, this branch would never run.
 			if ( $event_type[ 'subtype' ] === 'succeeded' ) {
-			
-				$args[ 'payment_intent_id' ] 	= $payment_intent_id;
-				$args[ 'status' ] 						= $event->data->object->status;
-				$args[ 'amount' ] 						= number_format( $event->data->object->amount_received / 100, 2, '.', '' ); // 24/11/26 v1.2.2 ensure no thousands separator
-				$args[ 'currency' ] 					= $event->data->object->currency;
+				
+				$currency = (string) $event->data->object->currency;
+				$decimals = self::get_currency_decimals( $currency );
+				$divisor  = 10 ** $decimals;
+
+				$args[ 'payment_intent_id' ] = $payment_intent_id;
+				$args[ 'status' ]            = $event->data->object->status;
+				$args[ 'amount' ]            = number_format( $event->data->object->amount_received / $divisor, $decimals, '.', '' );	// 24/11/26 v1.2.2 ensure no thousands separator
+				$args[ 'currency' ]          = $currency;				
 			}
 			else { 		// payment_intent failed
 			
@@ -973,6 +981,18 @@ The entire transaction is available in the 'mswr_transaction_complete' filter ho
 
 		return $sanitized_args;
 	}
+	
+	/**
+	 * Helper for currencies that use no decimal places
+	 */	
+	public static function get_currency_decimals( string $currency ): int {
+		$zero_decimal = [
+			'bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga',
+			'pyg', 'rwf', 'ugx', 'vnd', 'vuv', 'xaf', 'xof', 'xpf',
+		];
+
+		return in_array( strtolower( trim( $currency ) ), $zero_decimal, true ) ? 0 : 2;
+	}	
   
 	
 	

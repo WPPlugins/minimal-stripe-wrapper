@@ -10,30 +10,40 @@ if ( !defined( 'ABSPATH' ) ) {
     exit;
 }
 
-// The donate form is restricted to these major currencies. Other MSWR pathways are not restricted, relying on Stripe to fail if the currency code is wrong.
-if ( !defined( 'ACCEPTED_CURRENCIES' ) )
-	define( 'ACCEPTED_CURRENCIES', [
-		'USD' => 'USD - US Dollar',
-		'EUR' => 'EUR - Euro',
-		'GBP' => 'GBP - British Pound',
-		'CAD' => 'CAD - Canadian Dollar',
-		'AUD' => 'AUD - Australian Dollar',
-		'NZD' => 'NZD - New Zealand Dollar',
-		'CHF' => 'CHF - Swiss Franc',
-		'JPY' => 'JPY - Japanese Yen',
-		'CNY' => 'CNY - Chinese Yuan',
-		'HKD' => 'HKD - Hong Kong Dollar',
-		'SGD' => 'SGD - Singapore Dollar',
-		'INR' => 'INR - Indian Rupee',
-		'ZAR' => 'ZAR - South African Rand',
-	] );
-
 
 class MSWR_Donate_Form {
 	
 	function __construct() {
 	}
 
+
+	// The donate form is restricted to these major currencies. Other MSWR pathways are not restricted, relying on Stripe to fail if the currency code is wrong.
+	// use the provided filter to modify these currencies
+	public static function get_accepted_currencies(): array {
+		$currencies = [
+			'USD' => 'USD - US Dollar',
+			'EUR' => 'EUR - Euro',
+			'GBP' => 'GBP - British Pound',
+			'CAD' => 'CAD - Canadian Dollar',
+			'AUD' => 'AUD - Australian Dollar',
+			'NZD' => 'NZD - New Zealand Dollar',
+			'CHF' => 'CHF - Swiss Franc',
+			'JPY' => 'JPY - Japanese Yen',
+			'KRW' => 'KRW - South Korean Won',
+			'CNY' => 'CNY - Chinese Yuan',
+			'HKD' => 'HKD - Hong Kong Dollar',
+			'SGD' => 'SGD - Singapore Dollar',
+			'INR' => 'INR - Indian Rupee',
+			'ZAR' => 'ZAR - South African Rand',
+		];
+
+		/**
+		 * Filter the currencies shown in the MSWR Donate Form dropdown.
+		 *
+		 * @param array<string,string> $currencies Map of uppercase ISO-4217 code => label.
+		 */
+		return apply_filters( 'mswr_donate_currencies', $currencies );
+	}
 
 	/*
 	 * Get the 'button' html 
@@ -90,7 +100,8 @@ class MSWR_Donate_Form {
 						<td>
 							<select id="currency" name="currency" class="mswr-form-input">
 								<?php
-								foreach( ACCEPTED_CURRENCIES as $iso => $currency ) {
+								$currencies = self::get_accepted_currencies();
+								foreach( $currencies as $iso => $currency ) {
 									?>
 									<option value="<?php 
 										echo esc_attr( $iso ); 
@@ -158,19 +169,21 @@ function mswr_handle_donate_form_submission() {
 
 //error_log( 'args = ' . print_r( $args, true ) );
 
-	// convert to cents for Stripe (round to avoid float drift, e.g. 19.99 * 100)
-	$args[ 'amount' ] = (int) round( $args[ 'amount' ] * 100 );
-
-	// Validate amount (minimum $1.00 = 100 cents)
-	if ( $args[ 'amount' ] < 100 ) {
-		// should never happen — form enforces min="1"
-		// TODO handle this better
-		wp_die( 'Error: Minimum payment amount is $1.00.' );
+	// Validate currency against known values first so we know its decimal exponent
+	if ( ! array_key_exists( strtoupper( $args[ 'currency' ] ), MSWR_Donate_Form::get_accepted_currencies() ) ) {
+		wp_die( 'Invalid currency selected.' );
 	}
 
-	// Validate currency against known values
-	if ( !array_key_exists( strtoupper( $args[ 'currency' ] ), ACCEPTED_CURRENCIES ) ) {
-		wp_die( 'Invalid currency selected.' );
+	$decimals   = MSWR_Plugin::get_currency_decimals( $args[ 'currency' ] );
+	$multiplier = 10 ** $decimals;
+
+	// Convert to smallest currency unit for Stripe
+	$args[ 'amount' ] = (int) round( $args[ 'amount' ] * $multiplier );
+
+	// Validate minimum amount (Stripe requires >= 50 for zero-decimal currencies like JPY, >= 100 minor units otherwise)
+	$min_minor_units = ( $decimals === 0 ) ? 50 : 100;
+	if ( $args[ 'amount' ] < $min_minor_units ) {
+		wp_die( 'Error: Amount is below the minimum allowed payment.' );
 	}
 
 	// do the Stripe Checkout

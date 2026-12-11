@@ -29,8 +29,14 @@ class MSWR_Stripe_Settings_Tab {
 	private static $rate_limit_option											= MSWR_ADMIN_PREFIX . 'rate_limit';
 	private static $stripe_redirect_url_success_option		= MSWR_ADMIN_PREFIX . 'stripe-success-redirect';
 	private static $stripe_redirect_url_cancelled_option	= MSWR_ADMIN_PREFIX . 'stripe-cancelled-redirect';
+	
+	// legacy surcharge options
 	private static $stripe_surcharge_amount_option				= MSWR_ADMIN_PREFIX . 'stripe-surcharge-amount';
 	private static $stripe_surcharge_type_option					= MSWR_ADMIN_PREFIX . 'stripe-surcharge-type';
+	
+	// surcharge options v1.2.3 onwards
+	private static $stripe_surcharge_percent_option			= MSWR_ADMIN_PREFIX . 'stripe-surcharge-percent';
+	private static $stripe_surcharge_fixed_option				= MSWR_ADMIN_PREFIX . 'stripe-surcharge-fixed';	
 	
 //	private $transactions_table;
 //	private $logs_table;
@@ -71,26 +77,24 @@ class MSWR_Stripe_Settings_Tab {
 					<hr>
 					
 					<h2>Stripe Surcharge</h2>
-					<p>The amount to be added to each transaction using this gateway to cover the gateway charge. Choose Percent (e.g. 3 for 3%) or Fixed (cents) in the smallest currency unit (e.g. 30 for 30 cents).</p>
+					<p>Optional fee added to each Stripe Checkout transaction to help cover gateway processing costs. Enter a percentage (e.g. <code>2.9</code> for 2.9%), a fixed fee in the smallest currency unit (e.g. <code>30</code> for 30 cents or 30 yen), or both. Leave at <code>0</code> for no surcharge.</p>
 					<p><strong>Note:</strong> Payment surcharges apply to all payment methods enabled in your Stripe Checkout session. Surcharging rules vary by region. Ensure your surcharge complies with local regulations (for example, cost-recovery caps in NZ/AU or restrictions in the EU/UK and certain US states) and is clearly disclosed to payers.</p>
 					<table class="form-table">
 						<tr>
-							<th>
-								<label for="surcharge_amount">Surcharge</label>
-							</th>
-							<td style="width: 100px">
-							<input type="number" name="surcharge_amount" id="surcharge_amount" min="0" max="99" step="0.01" size="5" value="<?php echo esc_attr( get_option( self::$stripe_surcharge_amount_option, '0' ) ); ?>"></input>
-							</td>
+							<th scope="row"><label for="surcharge_percent">Percentage Surcharge (%)</label></th>
 							<td>
-								<select name="surcharge_type" id="surcharge_type">
-									<?php $surcharge_type = get_option( self::$stripe_surcharge_type_option, 'fixed' ); ?>
-									<option value="fixed" <?php selected( $surcharge_type, 'fixed' ); ?>>Fixed (cents)</option>
-									<option value="percent" <?php selected( $surcharge_type, 'percent' ); ?>>Percent</option>
-								</select>
+								<input type="number" name="surcharge_percent" id="surcharge_percent" min="0" max="4" step="0.01" size="6" value="<?php echo esc_attr( self::get_stripe_surcharge_percent() ); ?>" /> %
+							</td>
+						</tr>
+						<tr>
+							<th scope="row"><label for="surcharge_fixed">Fixed Surcharge (smallest currency unit)</label></th>
+							<td>
+								<input type="number" name="surcharge_fixed" id="surcharge_fixed" min="0" max="99" step="1" size="6" value="<?php echo esc_attr( self::get_stripe_surcharge_fixed() ); ?>" />
+								<p class="description">In minor units (e.g. <code>30</code> = $0.30 / &euro;0.30, or &yen;30 for zero-decimal currencies).</p>
 							</td>
 						</tr>
 					</table>
-					<hr>					
+					<hr>
 					
 					<h2>Stripe Webhook Endpoint</h2>
 					<p>Click to copy this link and use it to create endpoints in your Stripe dashboard:</p>
@@ -274,22 +278,18 @@ class MSWR_Stripe_Settings_Tab {
 
 		if ( isset( $_POST[ 'rate_limit' ] ) )
 			update_option( self::$rate_limit_option, sanitize_text_field( wp_unslash( $_POST[ 'rate_limit' ] ) ) );
-		
-		// enforce a sensible surcharge amount. .if fixed, truncate to an integer (cents).. if percent, round to 2 dec places
-		$surcharge_type = isset( $_POST[ 'surcharge_type' ] )
-			? sanitize_text_field( wp_unslash( $_POST[ 'surcharge_type' ] ) )
-			: 'fixed';
-
-		if ( isset( $_POST[ 'surcharge_amount' ] ) ) {
-			$raw_amount = floatval( sanitize_text_field( wp_unslash( $_POST[ 'surcharge_amount' ] ) ) );
-			$clean_amount = ( $surcharge_type === 'fixed' )
-				? absint( $raw_amount )          // Truncates decimals to integer cents (e.g. 30.75 -> 30)
-				: max( 0, round( $raw_amount, 2 ) ); // Allows up to 2 decimal places for percent (e.g. 2.9)
-
-			update_option( self::$stripe_surcharge_amount_option, (string) $clean_amount );
+			
+		if ( isset( $_POST[ 'surcharge_percent' ] ) ) {
+			$raw_percent   = floatval( sanitize_text_field( wp_unslash( $_POST[ 'surcharge_percent' ] ) ) );
+			$clean_percent = min( 4, max( 0, round( $raw_percent, 2 ) ) );
+			update_option( self::$stripe_surcharge_percent_option, (string) $clean_percent );
 		}
 
-		update_option( self::$stripe_surcharge_type_option, $surcharge_type );
+		if ( isset( $_POST[ 'surcharge_fixed' ] ) ) {
+			$raw_fixed   = absint( wp_unslash( $_POST[ 'surcharge_fixed' ] ) );
+			$clean_fixed = min( 99, $raw_fixed );
+			update_option( self::$stripe_surcharge_fixed_option, (string) $clean_fixed );
+		}
 		
 		wp_safe_redirect( remove_query_arg( [ 'action' ], wp_get_referer() ) );
 		exit;
@@ -300,34 +300,87 @@ class MSWR_Stripe_Settings_Tab {
 	/* ------------------- Public Static Accessors	------------------- */
 	
 	/*
-	 * Get the surcharge which is either a fixed amount or a percentage of the specified $amount
+	 * Get the combined surcharge (percentage + fixed minor units) for $amount.
 	 *
-	 * If $amount is in cents, then the return value is also in cents (obviously)
-	 *
-	 * @returns an integer
+	 * @param int|string $amount Base amount in smallest currency unit (e.g. cents or yen).
+	 * @return int Surcharge in smallest currency unit.
 	 */
 	public static function get_stripe_surcharge( $amount = '0' ) {
-		
-		$surcharge_type = get_option( self::$stripe_surcharge_type_option, 'fixed' );
-		$surcharge_amount = get_option( self::$stripe_surcharge_amount_option, '0' );
 
-		if ( !is_numeric( $surcharge_amount ) || !is_numeric( $amount ) )
+		if ( ! is_numeric( $amount ) || (int) $amount <= 0 ) {
 			return 0;
+		}
 
-		if ( $surcharge_type === 'fixed' )
-			return (int)$surcharge_amount;
+		$percent = self::get_stripe_surcharge_percent();
+		$fixed   = self::get_stripe_surcharge_fixed();
 
-		// calc the percent amount
-		// eg. 2.9% calculates accurately, and the final return value is still an int in cents (ie $amount + 2.9%)
-		return (int)round( (int)$amount * (float)( $surcharge_amount / 100 ) );
+		$percent_fee = ( $percent > 0 )
+			? (int) round( (int) $amount * ( $percent / 100 ) )
+			: 0;
+
+		return $percent_fee + $fixed;
 	}
+
+	public static function get_stripe_surcharge_percent(): float {
+
+		$stored = get_option( self::$stripe_surcharge_percent_option, null );
+		if ( $stored !== null ) {
+			return (float) $stored;
+		}
+
+		// Legacy fallback
+		if ( get_option( self::$stripe_surcharge_type_option, 'fixed' ) === 'percent' ) {
+			return (float) get_option( self::$stripe_surcharge_amount_option, 0 );
+		}
+
+		return 0.0;
+	}
+
+	public static function get_stripe_surcharge_fixed(): int {
+
+		$stored = get_option( self::$stripe_surcharge_fixed_option, null );
+		if ( $stored !== null ) {
+			return (int) $stored;
+		}
+
+		// Legacy fallback
+		if ( get_option( self::$stripe_surcharge_type_option, 'fixed' ) === 'fixed' ) {
+			return (int) get_option( self::$stripe_surcharge_amount_option, 0 );
+		}
+
+		return 0;
+	}
+
+	/*
+	 * Human-readable surcharge summary, e.g. "2.9% + 30 units", "2.9%", or "30 units".
+	 */
+	public static function get_stripe_surcharge_description(): string {
+
+		$percent = self::get_stripe_surcharge_percent();
+		$fixed   = self::get_stripe_surcharge_fixed();
+		$parts   = [];
+
+		if ( $percent > 0 ) {
+			$parts[] = $percent . '%';
+		}
+
+		if ( $fixed > 0 ) {
+			$parts[] = $fixed . ' (minor units)';
+		}
+
+		return implode( ' + ', $parts );
+	}	
 	
+	/*
+	 * legacy
+	 */
 	public static function get_stripe_surcharge_amount() {
 		
 		return get_option( self::$stripe_surcharge_amount_option, '0' );
 	}
 
 	/*
+	 * legacy
 	 * [ 'fixed' | 'percent' ]
 	 */
 	public static function get_stripe_surcharge_type() {
@@ -335,22 +388,7 @@ class MSWR_Stripe_Settings_Tab {
 		return get_option( self::$stripe_surcharge_type_option, 'fixed' );
 	}	
 	
-	/*
-	 * $3 or 3%
-	 */
-	public static function get_stripe_surcharge_description() {
 
-		$surcharge = self::get_stripe_surcharge_amount();
-		$surcharge_type = self::get_stripe_surcharge_type();
-		
-		if ( $surcharge_type === 'fixed' )
-			return '$' . $surcharge;								// TODO get localized currency prefix
-		else if ( $surcharge_type === 'percent' )
-			return $surcharge . '%';
-
-		mswr_error_log( 'Unknown surcharge amount type: "' . $surcharge_type . '"' );
-		return '';
-	}
 	
 	public static function is_gateway_live() {
 		
