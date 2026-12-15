@@ -5,117 +5,124 @@
 
 /* ------ General styling for the Donate payment form ------- */
 .mswr-donate-wrap {
-	  max-width: 600px;
-    margin: 0 auto;
-    padding: 20px;
-    font-family: Arial, sans-serif;
-    background-color: #f9f9f9;
-    border-radius: 8px;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-    background-color: #f4f4f4; /* Light background for emphasis */
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 520px;
+	margin: 0 auto;
+	padding: 24px;
+	font-family: Arial, sans-serif;
+	background-color: #f4f4f4;
+	border-radius: 8px;
+	box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+}
+
+.mswr-donate-wrap *,
+.mswr-donate-wrap *::before,
+.mswr-donate-wrap *::after {
+	box-sizing: border-box;
 }
 
 /* Title styling */
 .mswr-form-title {
-    text-align: center;
-    font-size: 24px;
-    font-weight: bold;
-    color: #333;
-    margin-bottom: 20px; /* Space between the title and form */
-    letter-spacing: 1px; /* Optional: to give some spacing between letters */
+	text-align: center;
+	font-size: 24px;
+	font-weight: bold;
+	color: #333;
+	margin: 0 0 24px;
+	letter-spacing: 0.5px;
 }
 
-/* Styling for the payment table */
-.mswr-payment-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-bottom: 20px;
-    border-style: hidden;
+/* Desktop: two-column grid (fixed label column + flexible input column) */
+.mswr-form-row {
+	display: grid;
+	grid-template-columns: 150px 1fr;
+	align-items: center;
+	gap: 12px 16px;
+	margin-bottom: 16px;
 }
-
-.mswr-payment-table tr {
-    border-style: hidden;
-}
-
-.mswr-payment-table td {
-    padding: 10px;
-    vertical-align: middle;
-}
-
 
 .mswr-form-label {
-    font-weight: bold;
-    text-align: right;
-    padding-right: 10px;
-    width: 200px;
-    display: inline-block;
+	font-weight: bold;
+	text-align: right;
+	color: #333;
+	margin: 0;
 }
 
 .mswr-form-input {
-    padding: 8px;
-    font-size: 16px;
-    border: 1px solid #ccc;
-    border-radius: 4px;
-    box-sizing: border-box;
-    width: 100%;
-    max-width: 350px; /* Default max width */
+	display: block;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0; /* Prevents <select> from overflowing grid tracks */
+	padding: 9px 10px;
+	font-size: 16px; /* >= 16px prevents iOS Safari auto-zoom on focus */
+	border: 1px solid #ccc;
+	border-radius: 4px;
+	background-color: #fff;
 }
 
 .mswr-form-input:focus {
-    border-color: #007bff;
-    outline: none;
+	border-color: #007bff;
+	outline: none;
 }
 
-/* Custom sizes for specific input fields */
-#amount {
-    max-width: 100px;
-}
-
-#currency {
-    width: auto; /* Let the currency field automatically adjust */
-}
-
-#email {
-    max-width: 500px;
+/* Keep Amount compact on desktop without breaking mobile */
+#mswr-amount {
+	max-width: 120px;
 }
 
 .mswr-form-submit {
-    text-align: center;
+	text-align: center;
+	margin-top: 24px;
 }
 
 .mswr-submit-button {
-    padding: 10px 20px;
-    font-size: 16px;
-    background-color: #28a745;
-    color: white;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
+	padding: 11px 28px;
+	font-size: 16px;
+	font-weight: 600;
+	background-color: #28a745;
+	color: #fff;
+	border: none;
+	border-radius: 4px;
+	cursor: pointer;
+	transition: background-color 0.15s ease;
 }
 
 .mswr-submit-button:hover {
-    background-color: #218838;
+	background-color: #218838;
 }
 
 .mswr-submit-button:active {
-    background-color: #1e7e34;
+	background-color: #1e7e34;
 }
 
-/* Styling for invalid inputs */
+/* Validation states */
 .mswr-form-input:invalid {
-    border-color: #e74c3c; /* Red border when input is invalid */
-    background-color: #f8d7da; /* Light red background to highlight invalid field */
-}
-
-.mswr-form-input:focus:invalid {
-    border-color: #e74c3c; /* Red border when focused on invalid input */
-    background-color: #f8d7da; /* Light red background when focused on invalid input */
+	border-color: #e74c3c;
+	background-color: #f8d7da;
 }
 
 .mswr-form-input:valid {
-    border-color: #28a745; /* Green border when input is valid */
+	border-color: #28a745;
 }
 
-.mswr-form-input:focus:valid {
-    border-color: #28a745; /* Green border when focused on valid input */
+/* Mobile (< 540px): stack labels above full-width inputs */
+@media (max-width: 540px) {
+	.mswr-donate-wrap {
+		padding: 18px 16px;
+	}
+
+	.mswr-form-row {
+		grid-template-columns: 1fr;
+		gap: 6px;
+	}
+
+	.mswr-form-label {
+		text-align: left;
+	}
+
+	#mswr-amount,
+	.mswr-submit-button {
+		max-width: 100%;
+		width: 100%;
+	}
 }

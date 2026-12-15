@@ -3,7 +3,7 @@ Contributors: jerrystewart99
 Tags: stripe, membership, credit card, payment, donation
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.2.3
+Stable tag: 1.2.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -181,6 +181,9 @@ Simply deactivate and delete the plugin. It will clean up nicely and leave no tr
 6. Gutenberg Block Minimal Stripe Button
 
 == Changelog ==
+
+= 1.2.4 =
+* Improved responsive layout for the `[mswr_donate_form]` shortcode on mobile and narrow screens.
 
 = 1.2.3 =
 * Tested to 7.2

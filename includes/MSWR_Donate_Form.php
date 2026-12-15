@@ -78,54 +78,44 @@ class MSWR_Donate_Form {
     ?>
 		
 		<div class="mswr-donate-wrap">
-	    <h2 class="mswr-form-title"><?php echo esc_html( $params[ 'form_title' ] ); ?></h2>
-			<form action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post">
-		    <input type="hidden" name="action" value="process_payment">
-		    <input type="hidden" name="product" value="<?php echo esc_attr( $params[ 'product' ] ); ?>">
-		    <input type="hidden" name="user_meta" value="<?php echo esc_attr( $params[ 'user_meta' ] ); ?>">
-		    <input type="hidden" name="success_url" value="<?php echo esc_attr( $params[ 'success_url' ] ); ?>">
-		    <input type="hidden" name="cancelled_url" value="<?php echo esc_attr( $params[ 'cancelled_url' ] ); ?>">
-    		<?php wp_nonce_field( 'payment_nonce_action', 'mswr_payment_nonce' ); ?>
-  		  <table class="mswr-payment-table">
-					<tr>
-						<td><label for="amount" class="mswr-form-label"><?php echo esc_html( $params[ 'amount_label' ] ); ?></label></td>
-						<td><input type="number" id="amount" name="amount" value="<?php echo esc_attr( $params[ 'amount' ] ); ?>" class="mswr-form-input" step="1" min="1" required></td>
-					</tr>
-					<tr>
-						<td><label for="email" class="mswr-form-label"><?php echo esc_html( $params[ 'email_label' ] ); ?></label></td>
-						<td><input type="email" id="email" name="email" value="<?php echo esc_attr( $params['email'] ); ?>" class="mswr-form-input"></td>
-					</tr>
-					<tr>
-						<td><label for="currency" class="mswr-form-label"><?php echo esc_html( $params[ 'currency_label' ] ); ?></label></td>
-						<td>
-							<select id="currency" name="currency" class="mswr-form-input">
-								<?php
-								$currencies = self::get_accepted_currencies();
-								foreach( $currencies as $iso => $currency ) {
-									?>
-									<option value="<?php 
-										echo esc_attr( $iso ); 
-										?>"<?php
-										if ( strcasecmp( $iso, $params[ 'currency' ] ) === 0 )
-											echo ' selected';
-										?>><?php 
-										echo esc_html( $currency ); 
-										?></option>
-									<?php
-								} 
-								?>
-							</select>
-						</td>
-					</tr>
-					<tr>
-						<td colspan="2" class="mswr-form-submit">
-							<button type="submit" class="mswr-submit-button"><?php echo esc_html( $params[ 'button_label' ] ); ?></button>
-						</td>
-					</tr>
-				</table>
+			<h2 class="mswr-form-title"><?php echo esc_html( $params['form_title'] ); ?></h2>
+			<form action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post" class="mswr-donate-form">
+				<input type="hidden" name="action" value="process_payment">
+				<input type="hidden" name="product" value="<?php echo esc_attr( $params['product'] ); ?>">
+				<input type="hidden" name="user_meta" value="<?php echo esc_attr( $params['user_meta'] ); ?>">
+				<input type="hidden" name="success_url" value="<?php echo esc_attr( $params['success_url'] ); ?>">
+				<input type="hidden" name="cancelled_url" value="<?php echo esc_attr( $params['cancelled_url'] ); ?>">
+				<?php wp_nonce_field( 'payment_nonce_action', 'mswr_payment_nonce' ); ?>
+
+				<div class="mswr-form-row">
+					<label for="mswr-amount" class="mswr-form-label"><?php echo esc_html( $params['amount_label'] ); ?></label>
+					<input type="number" id="mswr-amount" name="amount" value="<?php echo esc_attr( $params['amount'] ); ?>" class="mswr-form-input" step="1" min="1" required>
+				</div>
+
+				<div class="mswr-form-row">
+					<label for="mswr-email" class="mswr-form-label"><?php echo esc_html( $params['email_label'] ); ?></label>
+					<input type="email" id="mswr-email" name="email" value="<?php echo esc_attr( $params['email'] ); ?>" class="mswr-form-input" placeholder="you@example.com">
+				</div>
+
+				<div class="mswr-form-row">
+					<label for="mswr-currency" class="mswr-form-label"><?php echo esc_html( $params['currency_label'] ); ?></label>
+					<select id="mswr-currency" name="currency" class="mswr-form-input">
+						<?php
+						$currencies = self::get_accepted_currencies();
+						foreach ( $currencies as $iso => $currency ) :
+							?>
+							<option value="<?php echo esc_attr( $iso ); ?>"<?php selected( strtoupper( $iso ), strtoupper( $params['currency'] ) ); ?>>
+								<?php echo esc_html( $currency ); ?>
+							</option>
+						<?php endforeach; ?>
+					</select>
+				</div>
+
+				<div class="mswr-form-submit">
+					<button type="submit" class="mswr-submit-button"><?php echo esc_html( $params['button_label'] ); ?></button>
+				</div>
 			</form>
-		</div>
-		
+		</div>		
 		<?php
 
 		$html = ob_get_clean();		
