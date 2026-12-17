@@ -1,7 +1,7 @@
 {
     "name": "webworkz/minimal-stripe-wrapper",
     "description": "A lightweight plugin to provide access to basic Stripe payments",
-    "type": "project",
+    "type": "wordpress-plugin",
     "license": "GPL-2.0-or-later",
     "authors": [
         {
@@ -9,12 +9,13 @@
         }
     ],
     "require": {
+        "php": ">=8.2",
         "stripe/stripe-php": "^16.3"
     },
-		"autoload": {
-		    "psr-4": {
-		        "Webworkz\\MSWR\\": "includes/",
-		        "Webworkz\\MSWR\\Admin\\": "admin/"
-		    }
-		}
+    "autoload": {
+        "psr-4": {
+            "Webworkz\\MSWR\\": "includes/",
+            "Webworkz\\MSWR\\Admin\\": "admin/"
+        }
+    }
 }
